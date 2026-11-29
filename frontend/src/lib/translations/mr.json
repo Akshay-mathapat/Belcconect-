@@ -946,5 +946,20 @@
     "bookSuggestedPro": "हा व्यावसायिक बुक करा",
     "waitingForArrival": "सेवा व्यावसायिक तुमच्या पत्त्यावर येत आहेत",
     "arrivedOnSite": "सेवा व्यावसायिक तुमच्या पत्त्यावर पोहोचले आहेत"
+  },
+  "areaDiscovery": {
+    "allBelagavi": "संपूर्ण बेळगाव",
+    "servesAllBelagavi": "संपूर्ण बेळगावमध्ये सेवा",
+    "servesArea": "{area} मध्ये सेवा",
+    "noProvidersInArea": "{area} मध्ये अद्याप कोणीही सेवा प्रदाता नाही",
+    "showAllBelagavi": "संपूर्ण बेळगाव पहा",
+    "whereDoYouWork": "तुम्ही कुठे काम करता?",
+    "chooseYourAreas": "तुमचे भाग निवडा",
+    "selectAtLeastOneArea": "संपूर्ण बेळगाव किंवा किमान एक भाग निवडा.",
+    "saveAreas": "भाग जतन करा",
+    "areasSaved": "सेवा भाग जतन केले",
+    "bookingAreaMismatchTitle": "प्रदाता या भागात सेवा देत नसावा.",
+    "bookingAreaMismatchDesc": "पत्ता {addressArea} चा वाटतो. प्रदाता {providerAreas} मध्ये सेवा देतात.",
+    "continueAnyway": "तरीही पुढे जा"
   }
 }

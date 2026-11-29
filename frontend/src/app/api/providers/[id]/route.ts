@@ -10,7 +10,7 @@ export async function GET(
   try {
     // Query real service provider from PostgreSQL with availability and verification
     const providerRes = await query(
-      "SELECT id, name, email, phone, avatar, is_available, is_verified, verification_status FROM service_providers WHERE id = $1",
+      "SELECT id, name, email, phone, avatar, is_available, is_verified, verification_status, serves_all_areas FROM service_providers WHERE id = $1",
       [id]
     );
 
@@ -41,6 +41,17 @@ export async function GET(
       "SELECT id, name, category, description, is_available FROM services WHERE provider_id = $1",
       [id]
     );
+
+    const areasRes = await query(
+      `SELECT sa.slug
+       FROM provider_service_areas psa
+       JOIN service_areas sa ON sa.id = psa.area_id
+       WHERE psa.provider_id = $1 AND sa.is_active = TRUE
+       ORDER BY sa.sort_order ASC, sa.id ASC
+       LIMIT 10`,
+      [id]
+    );
+    const areaSlugs = areasRes.rows.map((r: any) => r.slug);
 
     // Query real completed customer -> provider reviews from booking_reviews with legacy fallback
     let reviews: any[] = [];
@@ -129,6 +140,8 @@ export async function GET(
         isAvailable: Boolean(provider.is_available),
         isVerified,
         verificationStatus: provider.verification_status || "unverified",
+        servesAllAreas: Boolean(provider.serves_all_areas),
+        areaSlugs,
         rating: Number(avgRating),
         reviewCount: reviews.length
       },

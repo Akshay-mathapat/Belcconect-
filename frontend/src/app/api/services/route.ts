@@ -9,6 +9,22 @@ export async function GET(request: Request) {
     const providerId = searchParams.get("providerId");
     const category = searchParams.get("category");
     const searchQuery = searchParams.get("query");
+    const areaSlug = searchParams.get("area")?.trim().toLowerCase() || "";
+
+    let areaId: number | null = null;
+    if (areaSlug) {
+      const areaRes = await query(
+        "SELECT id, slug FROM service_areas WHERE slug = $1 AND is_active = TRUE LIMIT 1",
+        [areaSlug]
+      );
+      if (areaRes.rows.length === 0) {
+        return NextResponse.json(
+          { error: `Unknown service area: ${areaSlug}` },
+          { status: 400 }
+        );
+      }
+      areaId = areaRes.rows[0].id;
+    }
 
     const authUser = await getAuthenticatedUser(request);
     let baseWhere = "WHERE s.is_available = TRUE";
@@ -41,12 +57,36 @@ export async function GET(request: Request) {
       paramIndex++;
     }
 
+    let areaPriorityExpr = "0 as area_match_priority";
+    let outerOrderBy = "ORDER BY created_at DESC, id DESC";
+
+    if (areaId !== null) {
+      const areaParamIndex = paramIndex++;
+      queryParams.push(areaId);
+      baseWhere += ` AND (u.serves_all_areas = TRUE OR EXISTS (SELECT 1 FROM provider_service_areas psa WHERE psa.provider_id = u.id AND psa.area_id = $${areaParamIndex}))`;
+      areaPriorityExpr = `CASE WHEN EXISTS (SELECT 1 FROM provider_service_areas psa WHERE psa.provider_id = u.id AND psa.area_id = $${areaParamIndex}) THEN 0 ELSE 1 END as area_match_priority`;
+      outerOrderBy = "ORDER BY area_match_priority ASC, created_at DESC, id DESC";
+    }
+
     const sql = `
       WITH ranked_services AS (
         SELECT s.*, u.name as provider_name, u.avatar as provider_avatar, u.phone as provider_phone,
                u.is_available as provider_is_available,
                u.is_verified as provider_is_verified,
                u.verification_status as provider_verification_status,
+               u.serves_all_areas as provider_serves_all_areas,
+               COALESCE(
+                 (SELECT ARRAY(
+                   SELECT sa.slug
+                   FROM provider_service_areas psa
+                   JOIN service_areas sa ON sa.id = psa.area_id
+                   WHERE psa.provider_id = u.id AND sa.is_active = TRUE
+                   ORDER BY sa.sort_order ASC, sa.id ASC
+                   LIMIT 10
+                 )),
+                 ARRAY[]::text[]
+               ) as provider_area_slugs,
+               ${areaPriorityExpr},
                (SELECT COUNT(*) FROM bookings b WHERE b.service_name = s.name AND b.provider_id = s.provider_id) as bookings_count,
                (SELECT COUNT(*) FROM bookings b WHERE b.service_name = s.name AND b.provider_id = s.provider_id AND b.rating IS NOT NULL AND b.rating > 0) as reviews_count,
                (SELECT ROUND(AVG(b.rating), 1) FROM bookings b WHERE b.service_name = s.name AND b.provider_id = s.provider_id AND b.rating IS NOT NULL) as avg_rating,
@@ -60,7 +100,7 @@ export async function GET(request: Request) {
       )
       SELECT * FROM ranked_services
       WHERE rn = 1
-      ORDER BY created_at DESC, id DESC
+      ${outerOrderBy}
     `;
 
     const res = await query(sql, queryParams);
@@ -80,6 +120,8 @@ export async function GET(request: Request) {
       providerIsAvailable: Boolean(row.provider_is_available),
       isVerified: row.provider_verification_status === "verified",
       verificationStatus: row.provider_verification_status || "unverified",
+      servesAllAreas: Boolean(row.provider_serves_all_areas),
+      areaSlugs: Array.isArray(row.provider_area_slugs) ? row.provider_area_slugs.slice(0, 10) : [],
       bookingsCount: Number(row.bookings_count || 0),
       reviewsCount: Number(row.reviews_count || 0),
       rating: row.avg_rating ? Number(row.avg_rating) : 0.0

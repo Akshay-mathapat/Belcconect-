@@ -943,5 +943,20 @@
     "bookSuggestedPro": "Book This Pro",
     "waitingForArrival": "Professional is on the way to your location",
     "arrivedOnSite": "Professional has arrived at your address"
+  },
+  "areaDiscovery": {
+    "allBelagavi": "All Belagavi",
+    "servesAllBelagavi": "Serves all Belagavi",
+    "servesArea": "Serves {area}",
+    "noProvidersInArea": "No providers in {area} yet",
+    "showAllBelagavi": "Show all Belagavi",
+    "whereDoYouWork": "Where do you work?",
+    "chooseYourAreas": "Choose your areas",
+    "selectAtLeastOneArea": "Pick All Belagavi or at least one area.",
+    "saveAreas": "Save Areas",
+    "areasSaved": "Service areas saved",
+    "bookingAreaMismatchTitle": "Provider may not cover this area.",
+    "bookingAreaMismatchDesc": "Address looks like {addressArea}. Provider serves {providerAreas}.",
+    "continueAnyway": "Continue anyway"
   }
 }

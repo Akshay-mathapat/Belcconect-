@@ -26,7 +26,8 @@ import {
   Sparkles,
   CalendarX,
   ShieldAlert,
-  Loader2
+  Loader2,
+  X
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useProviderStore } from "@/store/useProviderStore";
@@ -34,6 +35,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useTranslation } from "@/lib/i18n";
 import { ProviderChecklistCard } from "@/components/provider/ProviderChecklistCard";
 import { useOnboardingTour } from "@/components/onboarding/OnboardingContext";
+import { PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX } from "@/lib/areas";
 
 function getBookingTimestamp(booking: { date: string; time?: string }) {
   try {
@@ -118,6 +120,25 @@ export default function ProviderDashboardPage() {
   const { t } = useTranslation();
   const [showAllServices, setShowAllServices] = useState(false);
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
+  const [showAreaPrompt, setShowAreaPrompt] = useState(false);
+
+  useEffect(() => {
+    const pid = currentUser?.id;
+    if (!pid || typeof window === "undefined") return;
+    try {
+      const dismissed = window.localStorage.getItem(`${PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX}${pid}`);
+      if (!dismissed) setShowAreaPrompt(true);
+    } catch {}
+  }, [currentUser?.id]);
+
+  const dismissAreaPrompt = () => {
+    setShowAreaPrompt(false);
+    const pid = currentUser?.id;
+    if (!pid || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(`${PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX}${pid}`, "1");
+    } catch {}
+  };
   const [actionError, setActionError] = useState<string | null>(null);
   const [togglingAvailability, setTogglingAvailability] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState<{ text: string; isError: boolean } | null>(null);
@@ -244,6 +265,35 @@ export default function ProviderDashboardPage() {
 
   return (
     <div className="space-y-6">
+      {showAreaPrompt && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-blue-500/30 bg-blue-500/10 px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <MapPin className="h-4 w-4 text-blue-600 flex-shrink-0" />
+            <span className="font-semibold text-foreground">
+              {t("areaDiscovery.chooseYourAreas") !== "areaDiscovery.chooseYourAreas"
+                ? t("areaDiscovery.chooseYourAreas")
+                : "Choose your areas"}
+            </span>
+            <Link
+              href="/provider/profile#service-areas"
+              onClick={dismissAreaPrompt}
+              className="font-bold text-blue-600 dark:text-blue-400 hover:underline min-h-[44px] inline-flex items-center"
+            >
+              {t("areaDiscovery.whereDoYouWork") !== "areaDiscovery.whereDoYouWork"
+                ? t("areaDiscovery.whereDoYouWork")
+                : "Where do you work?"}
+            </Link>
+          </div>
+          <button
+            type="button"
+            onClick={dismissAreaPrompt}
+            aria-label="Dismiss"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       
       {/* ── 1. Good Morning Welcome Banner ────────────────── */}
       <motion.div

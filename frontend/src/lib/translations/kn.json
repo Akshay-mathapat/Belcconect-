@@ -950,5 +950,20 @@
     "bookSuggestedPro": "ಈ ತಜ್ಞರನ್ನು ಬುಕ್ ಮಾಡಿ",
     "waitingForArrival": "ಸೇವಾ ವೃತ್ತಿಪರರು ನಿಮ್ಮ ಸ್ಥಳಕ್ಕೆ ಬರುತ್ತಿದ್ದಾರೆ",
     "arrivedOnSite": "ಸೇವಾ ವೃತ್ತಿಪರರು ನಿಮ್ಮ ಸ್ಥಳಕ್ಕೆ ತಲುಪಿದ್ದಾರೆ"
+  },
+  "areaDiscovery": {
+    "allBelagavi": "ಎಲ್ಲಾ ಬೆಳಗಾವಿ",
+    "servesAllBelagavi": "ಎಲ್ಲಾ ಬೆಳಗಾವಿಯಲ್ಲಿ ಸೇವೆ",
+    "servesArea": "{area} ನಲ್ಲಿ ಸೇವೆ",
+    "noProvidersInArea": "{area} ನಲ್ಲಿ ಇನ್ನೂ ಸೇವಾ ಪೂರೈಕೆದಾರರಿಲ್ಲ",
+    "showAllBelagavi": "ಎಲ್ಲಾ ಬೆಳಗಾವಿ ತೋರಿಸಿ",
+    "whereDoYouWork": "ನೀವು ಎಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತೀರಿ?",
+    "chooseYourAreas": "ನಿಮ್ಮ ಪ್ರದೇಶಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+    "selectAtLeastOneArea": "ಎಲ್ಲಾ ಬೆಳಗಾವಿ ಅಥವಾ ಕನಿಷ್ಠ ಒಂದು ಪ್ರದೇಶ ಆಯ್ಕೆಮಾಡಿ.",
+    "saveAreas": "ಪ್ರದೇಶಗಳನ್ನು ಉಳಿಸಿ",
+    "areasSaved": "ಸೇವಾ ಪ್ರದೇಶಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ",
+    "bookingAreaMismatchTitle": "ಪೂರೈಕೆದಾರರು ಈ ಪ್ರದೇಶದಲ್ಲಿ ಸೇವೆ ನೀಡದಿರಬಹುದು.",
+    "bookingAreaMismatchDesc": "ವಿಳಾಸ {addressArea} ನಂತಿದೆ. ಪೂರೈಕೆದಾರರು {providerAreas} ನಲ್ಲಿ ಸೇವೆ ನೀಡುತ್ತಾರೆ.",
+    "continueAnyway": "ಹಾಗಿದ್ದರೂ ಮುಂದುವರಿಸಿ"
   }
 }

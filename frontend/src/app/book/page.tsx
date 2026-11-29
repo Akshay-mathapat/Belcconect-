@@ -11,11 +11,18 @@ import { useAuthStore, getStoredAuthToken, getStoredUserId } from "@/store/useAu
 import TimeSlotPicker from "@/components/booking/TimeSlotPicker";
 import LocationPicker, { ConfirmedLocationData } from "@/components/location/LocationPicker";
 import { useTranslation } from "@/lib/i18n";
+import {
+  fetchActiveAreas,
+  findAreaBySlug,
+  getLocalizedAreaName,
+  matchAddressToAreaSlug,
+  type ServiceArea
+} from "@/lib/areas";
 
 function BookingFlow() {
   const router = useRouter();
   const { currentUser, addAddress, updateProfile } = useAuthStore();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const searchParams = useSearchParams();
   const service = searchParams.get("service") || "Service";
   const proId = searchParams.get("pro");
@@ -29,14 +36,29 @@ function BookingFlow() {
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [providerUnavailable, setProviderUnavailable] = useState(false);
+  const [areas, setAreas] = useState<ServiceArea[]>([]);
+  const [providerAreaInfo, setProviderAreaInfo] = useState<{ servesAllAreas: boolean; areaSlugs: string[] } | null>(null);
+  const [areaWarningDismissed, setAreaWarningDismissed] = useState(false);
+
+  useEffect(() => {
+    fetchActiveAreas().then((loaded) => {
+      if (loaded.length > 0) setAreas(loaded);
+    });
+  }, []);
 
   useEffect(() => {
     if (!proId) return;
     fetch(`/api/providers/${proId}`)
       .then((res) => res.json())
       .then((data) => {
-        if (data?.provider && data.provider.isAvailable === false) {
-          setProviderUnavailable(true);
+        if (data?.provider) {
+          if (data.provider.isAvailable === false) {
+            setProviderUnavailable(true);
+          }
+          setProviderAreaInfo({
+            servesAllAreas: Boolean(data.provider.servesAllAreas ?? true),
+            areaSlugs: Array.isArray(data.provider.areaSlugs) ? data.provider.areaSlugs : []
+          });
         }
       })
       .catch(() => {});
@@ -437,12 +459,86 @@ function BookingFlow() {
                   <textarea
                     rows={2}
                     value={legacyAddressText}
-                    onChange={(e) => setLegacyAddressText(e.target.value)}
+                    onChange={(e) => {
+                      setLegacyAddressText(e.target.value);
+                      setAreaWarningDismissed(false);
+                    }}
                     placeholder={t("booking.manualAddressPlaceholder")}
                     className="w-full mt-2 p-3 border border-border rounded-xl bg-background focus:ring-2 focus:ring-blue-600 text-xs text-foreground outline-none cursor-text"
                   />
                 )}
               </div>
+
+              {(() => {
+                if (areaWarningDismissed || !providerAreaInfo || providerAreaInfo.servesAllAreas || areas.length === 0) {
+                  return null;
+                }
+                const currentInput =
+                  selectedAddressId === "gps" && newLocationData
+                    ? { address: newLocationData.text, locality: newLocationData.locality ?? undefined, pincode: newLocationData.pincode ?? undefined }
+                    : selectedAddressId === "new"
+                      ? { address: legacyAddressText }
+                      : (() => {
+                          const found = savedAddresses.find((a) => a.id === selectedAddressId);
+                          return found ? { address: found.text, locality: found.landmark ?? undefined } : {};
+                        })();
+
+                const matchedSlug = matchAddressToAreaSlug(currentInput, areas);
+                if (!matchedSlug || providerAreaInfo.areaSlugs.includes(matchedSlug)) {
+                  return null;
+                }
+
+                const matchedAreaObj = findAreaBySlug(areas, matchedSlug);
+                const addressAreaName = matchedAreaObj ? getLocalizedAreaName(matchedAreaObj, locale) : matchedSlug;
+                const providerAreaNames = providerAreaInfo.areaSlugs
+                  .map((s) => {
+                    const a = findAreaBySlug(areas, s);
+                    return a ? getLocalizedAreaName(a, locale) : s;
+                  })
+                  .join(", ");
+
+                return (
+                  <div
+                    role="status"
+                    data-testid="booking-area-warning"
+                    className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs space-y-2"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="font-bold text-amber-800 dark:text-amber-300">
+                          {t("areaDiscovery.bookingAreaMismatchTitle") !== "areaDiscovery.bookingAreaMismatchTitle"
+                            ? t("areaDiscovery.bookingAreaMismatchTitle")
+                            : "Provider may not cover this area."}
+                        </p>
+                        <p className="text-amber-700 dark:text-amber-200/90">
+                          {t("areaDiscovery.bookingAreaMismatchDesc", {
+                            addressArea: addressAreaName,
+                            providerAreas: providerAreaNames
+                          }) !== "areaDiscovery.bookingAreaMismatchDesc"
+                            ? t("areaDiscovery.bookingAreaMismatchDesc", {
+                                addressArea: addressAreaName,
+                                providerAreas: providerAreaNames
+                              })
+                            : `Address looks like ${addressAreaName}. Provider serves ${providerAreaNames}.`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAreaWarningDismissed(true);
+                        nextStep();
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-xl border border-amber-600/40 bg-card hover:bg-muted text-xs font-bold text-foreground transition-colors"
+                    >
+                      {t("areaDiscovery.continueAnyway") !== "areaDiscovery.continueAnyway"
+                        ? t("areaDiscovery.continueAnyway")
+                        : "Continue anyway"}
+                    </button>
+                  </div>
+                );
+              })()}
               
               <button 
                 onClick={nextStep} 

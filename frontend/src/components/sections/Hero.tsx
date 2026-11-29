@@ -10,13 +10,23 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SERVICE_CATEGORIES, SERVICE_TAXONOMY, BELAGAVI_AREAS } from "@/constants/site";
+import { SERVICE_CATEGORIES, SERVICE_TAXONOMY } from "@/constants/site";
 import { getCategoryIcon } from "@/constants/categoryIcons";
 import { useTranslation } from "@/lib/i18n";
+import {
+  buildAreaHref,
+  fetchActiveAreas,
+  findAreaBySlug,
+  getLocalizedAreaName,
+  readStoredAreaSlug,
+  writeStoredAreaSlug,
+  type ServiceArea
+} from "@/lib/areas";
 
 export function Hero() {
-  const { t } = useTranslation();
-  const [selectedArea, setSelectedArea] = useState<string>("Belagavi (All Areas)");
+  const { t, locale } = useTranslation();
+  const [areas, setAreas] = useState<ServiceArea[]>([]);
+  const [selectedAreaSlug, setSelectedAreaSlug] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedSection, setSelectedSection] = useState<string>("all");
   const [areaDropdownOpen, setAreaDropdownOpen] = useState<boolean>(false);
@@ -24,22 +34,51 @@ export function Hero() {
   const router = useRouter();
 
   useEffect(() => {
+    setSelectedAreaSlug(readStoredAreaSlug());
+    fetchActiveAreas().then((loaded) => {
+      if (loaded.length > 0) {
+        setAreas(loaded);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setAreaDropdownOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setAreaDropdownOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
+
+  const handleSelectArea = (slug: string) => {
+    setSelectedAreaSlug(slug);
+    writeStoredAreaSlug(slug);
+    setAreaDropdownOpen(false);
+  };
+
+  const selectedAreaObj = findAreaBySlug(areas, selectedAreaSlug);
+  const allAreasLabel = t("areaDiscovery.allBelagavi") !== "areaDiscovery.allBelagavi"
+    ? t("areaDiscovery.allBelagavi")
+    : t("common.allAreas");
+  const selectedAreaLabel = selectedAreaObj ? getLocalizedAreaName(selectedAreaObj, locale) : allAreasLabel;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      router.push(`/services?q=${encodeURIComponent(searchQuery)}`);
-    } else {
-      router.push("/services");
-    }
+    const basePath = searchQuery.trim()
+      ? `/services?q=${encodeURIComponent(searchQuery)}`
+      : "/services";
+    router.push(buildAreaHref(basePath, selectedAreaSlug));
   };
 
   return (
@@ -85,45 +124,57 @@ export function Hero() {
             suppressHydrationWarning
           >
             {/* Location Filter Dropdown (OLX Style) */}
-            <div ref={dropdownRef} className="relative min-w-[200px] flex-shrink-0">
+            <div ref={dropdownRef} className="relative min-w-[180px] sm:min-w-[200px] flex-shrink-0">
               <button
                 type="button"
+                data-testid="hero-area-trigger"
+                aria-haspopup="listbox"
+                aria-expanded={areaDropdownOpen}
+                aria-label={t("common.selectLocation")}
                 onClick={() => setAreaDropdownOpen(!areaDropdownOpen)}
-                className="w-full flex items-center justify-between gap-2.5 px-4 py-3 text-left text-sm font-semibold text-foreground bg-muted/50 sm:bg-transparent rounded-xl sm:rounded-full hover:bg-muted/80 transition-colors"
+                className="w-full min-h-[44px] flex items-center justify-between gap-2.5 px-4 py-3 text-left text-sm font-semibold text-foreground bg-muted/50 sm:bg-transparent rounded-xl sm:rounded-full hover:bg-muted/80 transition-colors"
                 suppressHydrationWarning
               >
-                <div className="flex items-center gap-2 truncate">
+                <div className="flex items-center gap-2 min-w-0">
                   <MapPin className="h-4 w-4 text-primary flex-shrink-0" />
-                  <span className="truncate">{selectedArea === "Belagavi (All Areas)" ? t("common.allAreas") : selectedArea}</span>
+                  <span className="truncate">{selectedAreaLabel}</span>
                 </div>
-                <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${areaDropdownOpen ? "rotate-180" : ""}`} />
+                <ChevronDown className={`h-4 w-4 text-muted-foreground flex-shrink-0 transition-transform ${areaDropdownOpen ? "rotate-180" : ""}`} />
               </button>
 
               {/* Area Dropdown Menu */}
               {areaDropdownOpen && (
-                <div className="absolute top-[calc(100%+0.5rem)] left-0 w-64 rounded-2xl border border-border bg-card p-2 shadow-2xl z-50">
+                <div
+                  role="listbox"
+                  aria-label={t("common.selectLocation")}
+                  className="absolute top-[calc(100%+0.5rem)] left-0 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl z-50"
+                >
                   <p className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("common.selectLocation")}</p>
                   <button
                     type="button"
-                    onClick={() => { setSelectedArea("Belagavi (All Areas)"); setAreaDropdownOpen(false); }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-                      selectedArea === "Belagavi (All Areas)" ? "bg-primary/10 text-primary font-semibold" : "text-foreground hover:bg-muted"
+                    role="option"
+                    aria-selected={!selectedAreaSlug}
+                    onClick={() => handleSelectArea("")}
+                    className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                      !selectedAreaSlug ? "bg-primary/10 text-primary font-semibold" : "text-foreground hover:bg-muted"
                     }`}
                     suppressHydrationWarning
                   >
-                    {t("common.allAreas")}
+                    {allAreasLabel}
                   </button>
-                  {BELAGAVI_AREAS.map((area) => (
+                  {areas.map((area) => (
                     <button
-                      key={area.name}
+                      key={area.slug}
                       type="button"
-                      onClick={() => { setSelectedArea(area.name); setAreaDropdownOpen(false); }}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-                        selectedArea === area.name ? "bg-primary/10 text-primary font-semibold" : "text-foreground hover:bg-muted"
+                      role="option"
+                      aria-selected={selectedAreaSlug === area.slug}
+                      onClick={() => handleSelectArea(area.slug)}
+                      className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                        selectedAreaSlug === area.slug ? "bg-primary/10 text-primary font-semibold" : "text-foreground hover:bg-muted"
                       }`}
                       suppressHydrationWarning
                     >
-                      {area.name}
+                      {getLocalizedAreaName(area, locale)}
                     </button>
                   ))}
                 </div>
@@ -166,8 +217,8 @@ export function Hero() {
               <p className="text-sm text-muted-foreground mt-0.5">Explore 33+ verified home & personal services across Belagavi</p>
             </div>
             <Link 
-              href="/services" 
-              className="text-sm font-semibold text-primary hover:underline flex items-center gap-1 self-start sm:self-auto"
+              href={buildAreaHref("/services", selectedAreaSlug)} 
+              className="text-sm font-semibold text-primary hover:underline flex items-center gap-1 self-start sm:self-auto min-h-[44px]"
             >
               {t("nav.viewAll")} ({SERVICE_CATEGORIES.length}) <ArrowRight className="h-4 w-4" />
             </Link>
@@ -223,7 +274,7 @@ export function Hero() {
                   transition={{ duration: 0.25, delay: Math.min(index * 0.02, 0.3) }}
                 >
                   <Link
-                    href={`/services/${category.id}`}
+                    href={buildAreaHref(`/services/${category.id}`, selectedAreaSlug)}
                     data-tour-category={category.id}
                     className="group flex flex-col items-center justify-center p-4 rounded-2xl border border-border bg-card hover:border-primary hover:shadow-lg hover:shadow-primary/5 transition-all duration-200 text-center h-full min-h-[104px] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                   >

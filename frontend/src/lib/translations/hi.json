@@ -810,5 +810,20 @@
     "bookSuggestedPro": "इस विशेषज्ञ को बुक करें",
     "waitingForArrival": "सेवा पेशेवर आपके स्थान पर आ रहे हैं",
     "arrivedOnSite": "सेवा पेशेवर आपके पते पर पहुंच गए हैं"
+  },
+  "areaDiscovery": {
+    "allBelagavi": "पूरा बेलगावी",
+    "servesAllBelagavi": "पूरे बेलगावी में सेवा",
+    "servesArea": "{area} में सेवा",
+    "noProvidersInArea": "{area} में अभी कोई प्रदाता नहीं",
+    "showAllBelagavi": "पूरा बेलगावी देखें",
+    "whereDoYouWork": "आप कहाँ काम करते हैं?",
+    "chooseYourAreas": "अपने क्षेत्र चुनें",
+    "selectAtLeastOneArea": "पूरा बेलगावी या कम से कम एक क्षेत्र चुनें।",
+    "saveAreas": "क्षेत्र सहेजें",
+    "areasSaved": "सेवा क्षेत्र सहेजे गए",
+    "bookingAreaMismatchTitle": "प्रदाता इस क्षेत्र में सेवा नहीं दे सकता।",
+    "bookingAreaMismatchDesc": "पता {addressArea} का लगता है। प्रदाता {providerAreas} में सेवा देते हैं।",
+    "continueAnyway": "फिर भी जारी रखें"
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -13,11 +13,37 @@ import {
 import { useProviderStore } from "@/store/useProviderStore";
 import { SERVICE_CATEGORIES } from "@/constants/site";
 import { useTranslation } from "@/lib/i18n";
+import { fetchActiveAreas, type ServiceArea } from "@/lib/areas";
+import { ProviderAreasChips } from "@/components/provider/ProviderAreasChips";
+import { authFetch } from "@/lib/authFetch";
 
 export default function NewServicePage() {
   const router = useRouter();
   const { addService } = useProviderStore();
   const { t } = useTranslation();
+
+  const [areas, setAreas] = useState<ServiceArea[]>([]);
+  const [servesAllAreas, setServesAllAreas] = useState<boolean>(true);
+  const [selectedAreaSlugs, setSelectedAreaSlugs] = useState<string[]>([]);
+  const [areaError, setAreaError] = useState<string>("");
+
+  useEffect(() => {
+    fetchActiveAreas().then((loaded) => {
+      if (loaded.length > 0) setAreas(loaded);
+    });
+    authFetch("/api/provider/areas")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (typeof data.servesAllAreas === "boolean") {
+          setServesAllAreas(data.servesAllAreas);
+        }
+        if (Array.isArray(data.areaSlugs)) {
+          setSelectedAreaSlugs(data.areaSlugs);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -44,6 +70,27 @@ export default function NewServicePage() {
     e.preventDefault();
     if (!formData.name || !formData.category) {
       alert("Please fill in all required fields (Name and Category).");
+      return;
+    }
+
+    if (!servesAllAreas && selectedAreaSlugs.length === 0) {
+      setAreaError(
+        t("areaDiscovery.selectAtLeastOneArea") !== "areaDiscovery.selectAtLeastOneArea"
+          ? t("areaDiscovery.selectAtLeastOneArea")
+          : "Pick All Belagavi or at least one area."
+      );
+      return;
+    }
+    setAreaError("");
+
+    const areaRes = await authFetch("/api/provider/areas", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ servesAllAreas, areaSlugs: selectedAreaSlugs })
+    });
+    if (!areaRes.ok) {
+      const errData = await areaRes.json().catch(() => ({}));
+      setAreaError(errData.error || "Could not save service areas.");
       return;
     }
 
@@ -141,6 +188,23 @@ export default function NewServicePage() {
                 />
               </div>
             </div>
+          </div>
+
+          {/* Section 2: Where do you work? */}
+          <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-3">
+            <ProviderAreasChips
+              areas={areas}
+              servesAllAreas={servesAllAreas}
+              selectedSlugs={selectedAreaSlugs}
+              onChange={(nextAll, nextSlugs) => {
+                setServesAllAreas(nextAll);
+                setSelectedAreaSlugs(nextSlugs);
+                if (nextAll || nextSlugs.length > 0) setAreaError("");
+              }}
+            />
+            {areaError && (
+              <p className="text-xs font-semibold text-red-600">{areaError}</p>
+            )}
           </div>
 
           {/* Section 3: Service Agreement */}

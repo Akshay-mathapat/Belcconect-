@@ -25,13 +25,100 @@ import { useRouter } from "next/navigation";
 import { useProviderStore } from "@/store/useProviderStore";
 import { useAuthStore, getStoredAuthToken } from "@/store/useAuthStore";
 import { useTranslation } from "@/lib/i18n";
+import { authFetch } from "@/lib/authFetch";
+import {
+  fetchActiveAreas,
+  formatProviderAreaLabel,
+  PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX,
+  type ServiceArea
+} from "@/lib/areas";
+import { ProviderAreasChips } from "@/components/provider/ProviderAreasChips";
 
 export default function ProviderProfilePage() {
   const router = useRouter();
   const { currentUser, updateProfile: updateAuthProfile, logout } = useAuthStore();
   const { profile, updateProfile, syncWithAuthUser, bookings } = useProviderStore();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const [areas, setAreas] = useState<ServiceArea[]>([]);
+  const [servesAllAreas, setServesAllAreas] = useState<boolean>(true);
+  const [selectedAreaSlugs, setSelectedAreaSlugs] = useState<string[]>([]);
+  const [areaSaveStatus, setAreaSaveStatus] = useState<string>("");
+  const [isSavingAreas, setIsSavingAreas] = useState<boolean>(false);
+  const [showAreaPrompt, setShowAreaPrompt] = useState<boolean>(false);
   const [isEditing, setIsEditing] = useState(false);
+
+  useEffect(() => {
+    fetchActiveAreas().then((loaded) => {
+      if (loaded.length > 0) setAreas(loaded);
+    });
+    authFetch("/api/provider/areas")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (typeof data.servesAllAreas === "boolean") {
+          setServesAllAreas(data.servesAllAreas);
+        }
+        if (Array.isArray(data.areaSlugs)) {
+          setSelectedAreaSlugs(data.areaSlugs);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const pid = currentUser?.id;
+    if (!pid || typeof window === "undefined") return;
+    try {
+      const dismissed = window.localStorage.getItem(`${PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX}${pid}`);
+      if (!dismissed) {
+        setShowAreaPrompt(true);
+      }
+    } catch {}
+  }, [currentUser?.id]);
+
+  const dismissAreaPrompt = () => {
+    setShowAreaPrompt(false);
+    const pid = currentUser?.id;
+    if (!pid || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(`${PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX}${pid}`, "1");
+    } catch {}
+  };
+
+  const handleSaveAreas = async () => {
+    if (!servesAllAreas && selectedAreaSlugs.length === 0) {
+      setAreaSaveStatus(
+        t("areaDiscovery.selectAtLeastOneArea") !== "areaDiscovery.selectAtLeastOneArea"
+          ? t("areaDiscovery.selectAtLeastOneArea")
+          : "Pick All Belagavi or at least one area."
+      );
+      return;
+    }
+    setIsSavingAreas(true);
+    setAreaSaveStatus("");
+    try {
+      const res = await authFetch("/api/provider/areas", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ servesAllAreas, areaSlugs: selectedAreaSlugs })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setAreaSaveStatus(err.error || "Could not save areas.");
+      } else {
+        dismissAreaPrompt();
+        setAreaSaveStatus(
+          t("areaDiscovery.areasSaved") !== "areaDiscovery.areasSaved"
+            ? t("areaDiscovery.areasSaved")
+            : "Service areas saved"
+        );
+      }
+    } catch {
+      setAreaSaveStatus("Could not save areas.");
+    } finally {
+      setIsSavingAreas(false);
+    }
+  };
   const [showSavedAlert, setShowSavedAlert] = useState(false);
   const [isKycModalOpen, setIsKycModalOpen] = useState(false);
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
@@ -449,7 +536,7 @@ export default function ProviderProfilePage() {
                 {totalReviews > 0 ? `${avgRating} Rating` : t("serviceProvider.noRatings")} ({totalReviews} Reviews)
               </span>
               <span>• {profile.experienceYears} Years Experience</span>
-              <span>• Belagavi Zone</span>
+              <span>• {formatProviderAreaLabel(servesAllAreas, selectedAreaSlugs, areas, locale, t)}</span>
             </div>
           </div>
         </div>
@@ -563,6 +650,55 @@ export default function ProviderProfilePage() {
               <p className="text-foreground leading-relaxed font-medium bg-muted/30 p-4 rounded-2xl border border-border/50">
                 &quot;{profile.bio || t("serviceProvider.defaultBio")}&quot;
               </p>
+            </div>
+
+            {/* Service Areas ("Where do you work?") */}
+            <div id="service-areas" className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
+              {showAreaPrompt && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs">
+                  <span className="font-semibold text-blue-700 dark:text-blue-300">
+                    {t("areaDiscovery.chooseYourAreas") !== "areaDiscovery.chooseYourAreas"
+                      ? t("areaDiscovery.chooseYourAreas")
+                      : "Choose your areas"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={dismissAreaPrompt}
+                    aria-label="Dismiss"
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              <ProviderAreasChips
+                areas={areas}
+                servesAllAreas={servesAllAreas}
+                selectedSlugs={selectedAreaSlugs}
+                onChange={(nextAll, nextSlugs) => {
+                  setServesAllAreas(nextAll);
+                  setSelectedAreaSlugs(nextSlugs);
+                  setAreaSaveStatus("");
+                }}
+                disabled={isSavingAreas}
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSaveAreas}
+                  disabled={isSavingAreas}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60"
+                >
+                  {t("areaDiscovery.saveAreas") !== "areaDiscovery.saveAreas"
+                    ? t("areaDiscovery.saveAreas")
+                    : "Save Areas"}
+                </button>
+                {areaSaveStatus && (
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    {areaSaveStatus}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Skills & Languages */}
