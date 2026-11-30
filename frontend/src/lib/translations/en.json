@@ -88,7 +88,8 @@
     "event-services": "Event Services",
     "photography": "Photography",
     "catering": "Catering",
-    "fabricator": "Fabricator"
+    "fabricator": "Fabricator",
+    "towing": "Towing Service"
   },
   "categoryDesc": {
     "electrical": "Expert electricians for wiring, installations, switches, and repairs.",

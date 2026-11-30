@@ -285,16 +285,6 @@ export const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
     iconColor: "text-blue-500"
   },
   {
-    id: "ro-repair",
-    name: "RO Repair",
-    group: "Appliance & Technical",
-    i18nKey: "services.roRepair",
-    icon: "Filter",
-    description: "Water purifier filter replacement, RO membrane cleaning, and TDS tuning.",
-    gradient: "from-cyan-500/10 to-teal-500/10",
-    iconColor: "text-cyan-500"
-  },
-  {
     id: "salon",
     name: "Salon at Home",
     group: "Personal & Lifestyle",
@@ -313,6 +303,16 @@ export const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
     description: "Rooftop solar panel maintenance, inverter checking, and solar system cleaning.",
     gradient: "from-amber-500/10 to-orange-500/10",
     iconColor: "text-amber-500"
+  },
+  {
+    id: "towing",
+    name: "Towing Service",
+    group: "Automotive & Events",
+    i18nKey: "services.towing",
+    icon: "Truck",
+    description: "24/7 roadside vehicle towing, breakdown recovery, and flatbed assistance.",
+    gradient: "from-orange-500/10 to-red-500/10",
+    iconColor: "text-orange-600"
   },
   {
     id: "waterproofing",
@@ -387,9 +387,9 @@ export const SEARCH_SUGGESTIONS = [
   "Pet Care",
   "Photography",
   "Plumber",
-  "RO Repair",
   "Salon at Home",
   "Solar Services",
+  "Towing Service",
   "Waterproofing"
 ] as const;
 
@@ -440,7 +440,6 @@ export const SERVICE_TAXONOMY = [
           "cctv",
           "computer-repair",
           "it",
-          "ro-repair",
           "solar"
         ]
       }
@@ -476,7 +475,8 @@ export const SERVICE_TAXONOMY = [
           "driver-services",
           "event-services",
           "fabricator",
-          "photography"
+          "photography",
+          "towing"
         ]
       }
     ]
