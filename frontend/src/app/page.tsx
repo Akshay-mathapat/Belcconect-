@@ -3,6 +3,7 @@ import { TrustMetrics } from "@/components/sections/TrustMetrics";
 import { JobPortalBanner } from "@/components/sections/JobPortalBanner";
 import Footer from "@/components/sections/Footer";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { ProviderHomeRedirect } from "@/components/auth/ProviderHomeRedirect";
 import { SITE_URL, DEFAULT_DESCRIPTION, SUPPORT_EMAIL, SOCIAL_PROFILES } from "@/lib/seo";
 
 export default function Home() {
@@ -83,6 +84,7 @@ export default function Home() {
 
   return (
     <>
+      <ProviderHomeRedirect />
       <JsonLd data={[websiteSchema, organizationSchema]} />
       <Hero />
       <TrustMetrics />

@@ -294,9 +294,10 @@ export function ProviderSidebar({ collapsed = false, setCollapsed, mobileOpen = 
                 </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    useAuthStore.getState().logout();
+                  onClick={async () => {
                     if (setMobileOpen) setMobileOpen(false);
+                    await useAuthStore.getState().logout();
+                    window.location.assign("/");
                   }}
                   className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-500 bg-rose-500/10 hover:bg-rose-500/20 transition-colors cursor-pointer"
                 >

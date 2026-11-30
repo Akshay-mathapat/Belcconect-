@@ -63,6 +63,7 @@ export default function ProviderLayout({
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   const [isHydrated, setIsHydrated] = useState(false);
+  const isSigningOutRef = useRef(false);
 
   useEffect(() => {
     setIsHydrated(useAuthStore.persist.hasHydrated());
@@ -159,7 +160,7 @@ export default function ProviderLayout({
 
   // Redirect unauthorized roles
   useEffect(() => {
-    if (!isHydrated || !sessionChecked) return;
+    if (!isHydrated || !sessionChecked || isSigningOutRef.current) return;
 
     if (!currentUser) {
       router.push("/login");
@@ -437,10 +438,11 @@ export default function ProviderLayout({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          logout();
+                        onClick={async () => {
+                          isSigningOutRef.current = true;
                           setUserMenuOpen(false);
-                          router.push("/");
+                          await logout();
+                          router.replace("/");
                         }}
                         className="flex w-full items-center gap-2 px-3 py-2 rounded-xl text-rose-500 hover:bg-rose-500/10 font-bold transition-colors cursor-pointer"
                       >
