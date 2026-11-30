@@ -4,17 +4,18 @@ import { memo } from "react";
 import { Check } from "lucide-react";
 
 interface PasswordStrengthProps {
-  password: string;
+  password?: string;
 }
 
 export const PasswordStrength = memo(function PasswordStrength({
-  password,
+  password = "",
 }: PasswordStrengthProps) {
-  if (!password) return null;
+  const safePassword = password || "";
+  const isTyping = safePassword.length > 0;
 
-  const hasMinLength = password.length >= 8;
-  const hasUppercase = /[A-Z]/.test(password);
-  const hasNumber = /[0-9]/.test(password);
+  const hasMinLength = safePassword.length >= 8;
+  const hasUppercase = /[A-Z]/.test(safePassword);
+  const hasNumber = /[0-9]/.test(safePassword);
 
   const passedChecksCount = [hasMinLength, hasUppercase, hasNumber].filter(Boolean).length;
 
@@ -37,54 +38,74 @@ export const PasswordStrength = memo(function PasswordStrength({
       <div className="flex items-center justify-between gap-2">
         <div className="h-1.5 flex-1 bg-muted rounded-full overflow-hidden">
           <div
-            className={`h-full transition-all duration-300 ${strengthColor} ${strengthWidth}`}
+            className={`h-full transition-all duration-300 ${
+              isTyping ? `${strengthColor} ${strengthWidth}` : "bg-transparent w-0"
+            }`}
           />
         </div>
-        <span className="text-xs font-semibold text-muted-foreground">
-          {strengthLabel}
+        <span className="text-xs font-semibold text-muted-foreground min-w-[42px] text-right">
+          {isTyping ? strengthLabel : ""}
         </span>
       </div>
 
-      <div className="space-y-1 text-xs text-muted-foreground pt-1">
+      <div className="space-y-1.5 text-xs text-muted-foreground pt-0.5">
         <div className="flex items-center gap-2">
           <div
-            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border ${
+            className={`w-4 h-4 rounded-full flex items-center justify-center border transition-all duration-200 ${
               hasMinLength
                 ? "bg-emerald-500 border-emerald-500 text-white"
-                : "border-muted-foreground/40"
+                : "border-muted-foreground/40 bg-transparent"
             }`}
           >
             {hasMinLength && <Check className="w-2.5 h-2.5 stroke-[3]" />}
           </div>
-          <span className={hasMinLength ? "text-foreground font-medium" : ""}>
+          <span
+            className={`transition-colors duration-200 ${
+              hasMinLength
+                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                : "text-muted-foreground"
+            }`}
+          >
             Minimum 8 characters
           </span>
         </div>
         <div className="flex items-center gap-2">
           <div
-            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border ${
+            className={`w-4 h-4 rounded-full flex items-center justify-center border transition-all duration-200 ${
               hasUppercase
                 ? "bg-emerald-500 border-emerald-500 text-white"
-                : "border-muted-foreground/40"
+                : "border-muted-foreground/40 bg-transparent"
             }`}
           >
             {hasUppercase && <Check className="w-2.5 h-2.5 stroke-[3]" />}
           </div>
-          <span className={hasUppercase ? "text-foreground font-medium" : ""}>
+          <span
+            className={`transition-colors duration-200 ${
+              hasUppercase
+                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                : "text-muted-foreground"
+            }`}
+          >
             One uppercase letter
           </span>
         </div>
         <div className="flex items-center gap-2">
           <div
-            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border ${
+            className={`w-4 h-4 rounded-full flex items-center justify-center border transition-all duration-200 ${
               hasNumber
                 ? "bg-emerald-500 border-emerald-500 text-white"
-                : "border-muted-foreground/40"
+                : "border-muted-foreground/40 bg-transparent"
             }`}
           >
             {hasNumber && <Check className="w-2.5 h-2.5 stroke-[3]" />}
           </div>
-          <span className={hasNumber ? "text-foreground font-medium" : ""}>
+          <span
+            className={`transition-colors duration-200 ${
+              hasNumber
+                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                : "text-muted-foreground"
+            }`}
+          >
             One number
           </span>
         </div>
