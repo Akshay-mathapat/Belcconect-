@@ -80,6 +80,7 @@ function BookingFlow() {
   const [showLocationPickerModal, setShowLocationPickerModal] = useState(false);
   const [newLocationData, setNewLocationData] = useState<ConfirmedLocationData | null>(null);
   const [legacyAddressText, setLegacyAddressText] = useState("");
+  const [workDescription, setWorkDescription] = useState("");
   
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
@@ -228,7 +229,8 @@ function BookingFlow() {
           destinationPlaceId: finalDestPlaceId,
           destinationAddress: finalDestAddress,
           destinationLandmark: finalDestLandmark,
-          destinationInstructions: finalDestInstructions
+          destinationInstructions: finalDestInstructions,
+          workDescription: workDescription.trim()
         })
       });
 
@@ -353,12 +355,38 @@ function BookingFlow() {
                     <span className="text-sm font-semibold text-foreground" suppressHydrationWarning>{proId || t("booking.autoAssign")}</span>
                   </div>
                 </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="booking-work-description" className="text-sm font-semibold text-foreground">
+                      {t("booking.workDescriptionLabel") !== "booking.workDescriptionLabel"
+                        ? t("booking.workDescriptionLabel")
+                        : "Describe the work needed *"}
+                    </label>
+                    <span className="text-xs text-muted-foreground">{workDescription.length}/500</span>
+                  </div>
+                  <textarea
+                    id="booking-work-description"
+                    data-testid="booking-work-description"
+                    rows={3}
+                    maxLength={500}
+                    required
+                    value={workDescription}
+                    onChange={(e) => setWorkDescription(e.target.value)}
+                    placeholder={
+                      t("booking.workDescriptionPlaceholder") !== "booking.workDescriptionPlaceholder"
+                        ? t("booking.workDescriptionPlaceholder")
+                        : "e.g. Kitchen sink pipe leaking, AC not cooling, ceiling fan wiring..."
+                    }
+                    className="w-full p-3 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary text-sm text-foreground placeholder-muted-foreground"
+                  />
+                </div>
               </div>
               <button
-                disabled={providerUnavailable}
+                disabled={providerUnavailable || !workDescription.trim()}
                 onClick={nextStep}
-                className={`w-full py-3.5 rounded-xl shadow-sm text-sm font-semibold transition-all ${
-                  providerUnavailable
+                className={`w-full min-h-[44px] py-3.5 rounded-xl shadow-sm text-sm font-semibold transition-all ${
+                  providerUnavailable || !workDescription.trim()
                     ? "bg-muted text-muted-foreground cursor-not-allowed border border-border"
                     : "text-primary-foreground bg-primary hover:bg-primary/90 cursor-pointer"
                 }`}
@@ -583,6 +611,16 @@ function BookingFlow() {
                     <span className="text-sm text-muted-foreground">{t("booking.timeSlot")}</span>
                     <span className="text-sm font-semibold text-foreground">{time || t("booking.defaultTimeRange")}</span>
                   </div>
+                  {workDescription.trim() && (
+                    <div className="border-t border-border/60 pt-3 mt-1 space-y-1">
+                      <span className="text-xs font-semibold text-muted-foreground block">
+                        {t("booking.workDetailsTitle") !== "booking.workDetailsTitle"
+                          ? t("booking.workDetailsTitle")
+                          : "Work Description"}
+                      </span>
+                      <p className="text-sm text-foreground whitespace-pre-line">{workDescription.trim()}</p>
+                    </div>
+                  )}
                   <div className="border-t border-border/60 pt-3 mt-3 flex justify-between items-center">
                     <div>
                       <span className="text-sm font-medium text-foreground block">{t("booking.visitingChargeTitle") || "Home Visit & Inspection"}</span>

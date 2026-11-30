@@ -227,7 +227,11 @@
     "directSettlementNotice": "ನೇರ ಇತ್ಯರ್ಥ: ಸೇವಾ ಶುಲ್ಕಗಳನ್ನು ನಿಮ್ಮ ಮತ್ತು ಸೇವಾ ಪೂರೈಕೆದಾರರ ನಡುವೆ ನೇರವಾಗಿ ಇತ್ಯರ್ಥಪಡಿಸಲಾಗುತ್ತದೆ. BelConnect ಸೇವಾ ಪಾವತಿಗಳನ್ನು ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ.",
     "newBookingReceived": "ಹೊಸ ಗ್ರಾಹಕರ ಬುಕಿಂಗ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ!",
     "stopRingtone": "ರಿಂಗ್‌ಟೋನ್ ನಿಲ್ಲಿಸಿ",
-    "viewJob": "ಬುಕಿಂಗ್ ವೀಕ್ಷಿಸಿ"
+    "viewJob": "ಬುಕಿಂಗ್ ವೀಕ್ಷಿಸಿ",
+    "workDescriptionLabel": "ಬೇಕಾದ ಕೆಲಸವನ್ನು ವಿವರಿಸಿ *",
+    "workDescriptionPlaceholder": "ಉದಾ: ಕಿಚನ್ ಸಿಂಕ್ ಪೈಪ್ ಸೋರಿಕೆ, ಎಸಿ ತಂಪಾಗುತ್ತಿಲ್ಲ, ಫ್ಯಾನ್ ವೈರಿಂಗ್...",
+    "workDescriptionRequired": "ದಯವಿಟ್ಟು ಬೇಕಾದ ಕೆಲಸವನ್ನು ವಿವರಿಸಿ.",
+    "workDetailsTitle": "ಕೆಲಸದ ವಿವರ"
   },
   "location": {
     "useCurrentLocation": "ನನ್ನ ಪ್ರಸ್ತುತ ಸ್ಥಳ ಬಳಸಿ",

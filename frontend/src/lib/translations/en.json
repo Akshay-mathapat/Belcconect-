@@ -227,7 +227,11 @@
     "directSettlementNotice": "Direct Settlement: Service charges are settled directly between you and the service provider. BelConnect does not collect service payments.",
     "newBookingReceived": "New Customer Booking Received!",
     "stopRingtone": "Stop Ringtone",
-    "viewJob": "View Booking"
+    "viewJob": "View Booking",
+    "workDescriptionLabel": "Describe the work needed *",
+    "workDescriptionPlaceholder": "e.g. Kitchen sink pipe leaking, AC not cooling, ceiling fan wiring...",
+    "workDescriptionRequired": "Please describe the work needed.",
+    "workDetailsTitle": "Work Description"
   },
   "location": {
     "live": "Live location",

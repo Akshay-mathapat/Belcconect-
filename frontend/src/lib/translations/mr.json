@@ -227,7 +227,11 @@
     "directSettlementNotice": "थेट व्यवहार: सेवा शुल्क थेट तुमच्या आणि सेवा प्रदाता यांच्यात ठरवले जातात. BelConnect सेवा पेमेंट गोळा करत नाही.",
     "newBookingReceived": "नवीन ग्राहक बुकिंग प्राप्त झाली!",
     "stopRingtone": "रिंगटोन थांबवा",
-    "viewJob": "बुकिंग पहा"
+    "viewJob": "बुकिंग पहा",
+    "workDescriptionLabel": "कोणते काम करायचे आहे ते लिहा *",
+    "workDescriptionPlaceholder": "उदा. किचन सिंक पाईप गळती, एसी थंड होत नाही, पंख्याची वायरिंग...",
+    "workDescriptionRequired": "कृपया कामाचे वर्णन लिहा.",
+    "workDetailsTitle": "कामाचे वर्णन"
   },
   "location": {
     "useCurrentLocation": "माझे सध्याचे स्थान वापरा",

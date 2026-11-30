@@ -534,6 +534,17 @@ export default function ProviderBookingDetailPage({ params }: { params: Promise<
                 )}
               </div>
             </div>
+
+            {booking.workDescription && (
+              <div className="mt-4 rounded-xl bg-muted/40 border border-border p-3 text-xs space-y-1">
+                <span className="font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
+                  {t("booking.workDetailsTitle") !== "booking.workDetailsTitle"
+                    ? t("booking.workDetailsTitle")
+                    : "Work Description"}
+                </span>
+                <p className="text-foreground whitespace-pre-line leading-relaxed">{booking.workDescription}</p>
+              </div>
+            )}
           </div>
 
           {/* Synchronized Map View */}

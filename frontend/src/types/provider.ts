@@ -26,6 +26,7 @@ export interface Booking {
   date: string;
   time: string;
   address: string;
+  workDescription?: string;
   status: BookingStatus;
   uploadedImages: string[];
   rating?: number;

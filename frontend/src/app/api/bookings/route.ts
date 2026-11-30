@@ -19,6 +19,7 @@ function mapRowToBooking(row: any) {
     date: row.date,
     time: row.time,
     address: row.destination_address || row.address || "No address provided",
+    workDescription: row.work_description || "",
     status: row.status,
     providerName: row.provider_name || "Service Provider",
     providerId: row.provider_id || null,
@@ -79,6 +80,7 @@ export async function GET(request: Request) {
           b.category, 
           b.date, 
           b.time, 
+          b.work_description,
           b.status, 
           b.rating,
           b.review_comment,
@@ -223,7 +225,8 @@ export async function POST(request: Request) {
       destinationPlaceId,
       destinationAddress,
       destinationLandmark,
-      destinationInstructions
+      destinationInstructions,
+      workDescription
     } = body;
 
     // Enforce that authenticated user ID is used as customer_id (cannot spoof customerId)
@@ -260,6 +263,20 @@ export async function POST(request: Request) {
 
     if (!providerId || !serviceName || !date) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+
+    const cleanWorkDescription = typeof workDescription === "string" ? workDescription.trim() : "";
+    if (!cleanWorkDescription) {
+      return NextResponse.json(
+        { error: "Please describe the work needed for this service." },
+        { status: 400 }
+      );
+    }
+    if (cleanWorkDescription.length > 500) {
+      return NextResponse.json(
+        { error: "Work description must be 500 characters or fewer." },
+        { status: 400 }
+      );
     }
 
     // Canonical provider validation: do not trust client-supplied or demo placeholder IDs.
@@ -471,9 +488,9 @@ const bookingId = `B-${seqRes.rows[0].n}`;
     const insertRes = await query(
       `INSERT INTO bookings (
         id, customer_id, provider_id, provider_name, service_name, category, 
-        date, time, status, service_address_id, destination_latitude, destination_longitude,
+        date, time, status, work_description, service_address_id, destination_latitude, destination_longitude,
         destination_place_id, destination_address, destination_landmark, destination_instructions
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       RETURNING id`,
       [
         bookingId,
@@ -485,6 +502,7 @@ const bookingId = `B-${seqRes.rows[0].n}`;
         date,
         time || "10:00 AM",
         "Requested",
+        cleanWorkDescription,
         snapServiceAddressId,
 snapDestLat,
 snapDestLng,
@@ -518,6 +536,7 @@ snapDestInstructions
         b.category, 
         b.date, 
         b.time, 
+        b.work_description,
         b.status, 
         b.rating,
         b.review_comment,

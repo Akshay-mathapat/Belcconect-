@@ -378,7 +378,10 @@ export default function AccountPage() {
           serviceName,
           category,
           date: todayStr,
-          time: "10:00 AM"
+          time: "10:00 AM",
+          workDescription: (bObj && typeof bObj.workDescription === "string" && bObj.workDescription.trim())
+            ? bObj.workDescription.trim()
+            : `Repeat booking for ${serviceName}`
         })
       });
 

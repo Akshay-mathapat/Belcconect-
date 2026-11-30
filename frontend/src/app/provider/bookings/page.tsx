@@ -300,6 +300,16 @@ function BookingsManagementContent() {
                         <span className="truncate">{b.address}</span>
                       </span>
                     </div>
+                    {b.workDescription && (
+                      <p className="text-xs text-foreground/90 bg-muted/40 border border-border/60 rounded-lg px-2.5 py-1.5 line-clamp-2">
+                        <span className="font-semibold text-muted-foreground mr-1">
+                          {t("booking.workDetailsTitle") !== "booking.workDetailsTitle"
+                            ? `${t("booking.workDetailsTitle")}:`
+                            : "Work Description:"}
+                        </span>
+                        {b.workDescription}
+                      </p>
+                    )}
                   </div>
                 </div>
 

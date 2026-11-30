@@ -222,7 +222,11 @@
     "directSettlementNotice": "प्रत्यक्ष निपटान: सेवा शुल्क का निपटान सीधे आपके और सेवा प्रदाता के बीच होता है। BelConnect सेवा भुगतान एकत्र नहीं करता है।",
     "newBookingReceived": "नया ग्राहक बुकिंग अनुरोध प्राप्त हुआ!",
     "stopRingtone": "रिंगटोन बंद करें",
-    "viewJob": "बुकिंग देखें"
+    "viewJob": "बुकिंग देखें",
+    "workDescriptionLabel": "ज़रूरी काम का विवरण लिखें *",
+    "workDescriptionPlaceholder": "जैसे: किचन सिंक पाइप लीक, एसी ठंडा नहीं कर रहा, पंखे की वायरिंग...",
+    "workDescriptionRequired": "कृपया काम का विवरण लिखें।",
+    "workDetailsTitle": "काम का विवरण"
   },
   "location": {
     "useCurrentLocation": "मेरे वर्तमान स्थान का उपयोग करें",
