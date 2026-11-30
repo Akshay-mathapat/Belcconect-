@@ -111,6 +111,7 @@ test.describe("Area-wise Provider Discovery E2E & Axe", () => {
           window.localStorage.setItem("cityconnect:language", localeCode);
           window.localStorage.setItem("cityconnect-locale", localeCode);
           window.localStorage.removeItem("belconnect_selected_area_v1");
+          window.sessionStorage.setItem("belconnect_login_prompt_dismissed_v1", "1");
         }, lang);
 
         await page.goto("/", { waitUntil: "load" });

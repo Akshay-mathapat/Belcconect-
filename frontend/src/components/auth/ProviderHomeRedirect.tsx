@@ -3,16 +3,19 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/useAuthStore";
+import { AuthRequiredDialog } from "@/components/auth/AuthRequiredDialog";
+
+const LOGIN_PROMPT_SESSION_KEY = "belconnect_login_prompt_dismissed_v1";
 
 /**
- * Redirects an authenticated service provider from `/` to `/provider`
- * so reopening the app or visiting root opens the provider dashboard directly
- * until the provider explicitly signs out.
+ * 1. Redirects an authenticated service provider from `/` to `/provider`.
+ * 2. Shows the login popup once per session when an unauthenticated user opens `/`.
  */
 export function ProviderHomeRedirect() {
   const router = useRouter();
   const { currentUser, sessionChecked, checkSession } = useAuthStore();
   const [isHydrated, setIsHydrated] = useState(false);
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
 
   useEffect(() => {
     setIsHydrated(useAuthStore.persist.hasHydrated());
@@ -30,8 +33,35 @@ export function ProviderHomeRedirect() {
     if (!isHydrated || !sessionChecked) return;
     if (currentUser?.role === "provider") {
       router.replace("/provider");
+      return;
+    }
+    if (!currentUser && typeof window !== "undefined") {
+      try {
+        if (!window.sessionStorage.getItem(LOGIN_PROMPT_SESSION_KEY)) {
+          setShowLoginPrompt(true);
+        }
+      } catch {
+        setShowLoginPrompt(true);
+      }
     }
   }, [isHydrated, sessionChecked, currentUser, router]);
 
-  return null;
+  const handleClose = () => {
+    setShowLoginPrompt(false);
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(LOGIN_PROMPT_SESSION_KEY, "1");
+      } catch {}
+    }
+  };
+
+  return (
+    <AuthRequiredDialog
+      isOpen={showLoginPrompt}
+      onClose={handleClose}
+      title="Welcome to BelConnect"
+      description="Sign in or create an account to book local services or manage your provider dashboard."
+      returnTo="/"
+    />
+  );
 }
