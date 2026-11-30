@@ -24,6 +24,12 @@ export function AuthLayout({ initialMode = "login" }: AuthLayoutProps) {
   const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot">(initialMode);
 
   useEffect(() => {
+    if (initialMode) {
+      setAuthMode(initialMode);
+    }
+  }, [initialMode]);
+
+  useEffect(() => {
     // Save original styles
     const originalHtmlOverflow = document.documentElement.style.overflow;
     const originalBodyOverflow = document.body.style.overflow;

@@ -53,16 +53,16 @@ export const PasswordStrength = memo(function PasswordStrength({
           <div
             className={`w-4 h-4 rounded-full flex items-center justify-center border transition-all duration-200 ${
               hasMinLength
-                ? "bg-emerald-500 border-emerald-500 text-white"
+                ? "bg-emerald-500 border-emerald-500 text-white shadow-sm"
                 : "border-muted-foreground/40 bg-transparent"
             }`}
           >
-            {hasMinLength && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+            {hasMinLength && <Check className="w-2.5 h-2.5 stroke-[3.5]" />}
           </div>
           <span
             className={`transition-colors duration-200 ${
               hasMinLength
-                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
                 : "text-muted-foreground"
             }`}
           >
@@ -77,12 +77,12 @@ export const PasswordStrength = memo(function PasswordStrength({
                 : "border-muted-foreground/40 bg-transparent"
             }`}
           >
-            {hasUppercase && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+            {hasUppercase && <Check className="w-2.5 h-2.5 stroke-[3.5]" />}
           </div>
           <span
             className={`transition-colors duration-200 ${
               hasUppercase
-                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
                 : "text-muted-foreground"
             }`}
           >
@@ -97,12 +97,12 @@ export const PasswordStrength = memo(function PasswordStrength({
                 : "border-muted-foreground/40 bg-transparent"
             }`}
           >
-            {hasNumber && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+            {hasNumber && <Check className="w-2.5 h-2.5 stroke-[3.5]" />}
           </div>
           <span
             className={`transition-colors duration-200 ${
               hasNumber
-                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
                 : "text-muted-foreground"
             }`}
           >

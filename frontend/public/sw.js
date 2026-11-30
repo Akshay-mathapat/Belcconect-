@@ -1,6 +1,6 @@
 // BelConnect Service Worker - PWA Caching & Web Push Notifications
 
-const CACHE_NAME = "belconnect-cache-v1";
+const CACHE_NAME = "belconnect-cache-v2";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
