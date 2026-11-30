@@ -12,7 +12,7 @@ export interface ServiceCategory {
   iconColor: string;
 }
 
-/* ═══════ Service Categories (All 31 Services) ═══════ */
+/* ═══════ Service Categories (All 32 Services) ═══════ */
 export const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
   {
     id: "ac-repair",
@@ -225,6 +225,16 @@ export const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
     iconColor: "text-yellow-600"
   },
   {
+    id: "makeup-artist",
+    name: "Makeup Artist",
+    group: "Personal & Lifestyle",
+    i18nKey: "services.makeupArtist",
+    icon: "Sparkles",
+    description: "Bridal makeup, party styling, hairstyling, and professional grooming at home.",
+    gradient: "from-pink-500/10 to-rose-500/10",
+    iconColor: "text-pink-500"
+  },
+  {
     id: "packers-movers",
     name: "Packers & Movers",
     group: "Cleaning & Household",
@@ -381,6 +391,7 @@ export const SEARCH_SUGGESTIONS = [
   "IT Support",
   "Laundry",
   "Locksmith",
+  "Makeup Artist",
   "Packers & Movers",
   "Painter",
   "Pest Control",
@@ -456,6 +467,7 @@ export const SERVICE_TAXONOMY = [
           "education",
           "elderly-care",
           "fitness",
+          "makeup-artist",
           "pet-care",
           "salon"
         ]
