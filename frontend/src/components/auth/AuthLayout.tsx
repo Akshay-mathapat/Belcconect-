@@ -62,7 +62,12 @@ export function AuthLayout({ initialMode = "login" }: AuthLayoutProps) {
           {/* Mobile Only Header Logo */}
           <div className="flex md:hidden items-center justify-end gap-3 mb-6">
             <Link
-              href="/"
+              href="/?guest=1"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem("belconnect_guest_mode_v1", "1");
+                } catch {}
+              }}
               className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-medium transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -72,7 +77,12 @@ export function AuthLayout({ initialMode = "login" }: AuthLayoutProps) {
 
           {/* Desktop Back to Home Link */}
           <Link
-            href="/"
+            href="/?guest=1"
+            onClick={() => {
+              try {
+                sessionStorage.setItem("belconnect_guest_mode_v1", "1");
+              } catch {}
+            }}
             className="hidden md:inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6 font-medium group"
           >
             <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />

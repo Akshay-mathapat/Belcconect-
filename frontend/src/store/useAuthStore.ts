@@ -620,6 +620,7 @@ export const useAuthStore = create<AuthState>()(
 
         try {
           if (typeof window !== "undefined") {
+            sessionStorage.setItem("belconnect_guest_mode_v1", "1");
             localStorage.removeItem("belconnect-provider-storage-v2");
             localStorage.removeItem("auth_token");
             localStorage.removeItem("cityconnect_token");
