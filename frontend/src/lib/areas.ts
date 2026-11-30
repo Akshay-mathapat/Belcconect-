@@ -13,6 +13,15 @@ export interface ServiceArea {
 export const AREA_STORAGE_KEY = "belconnect_selected_area_v1";
 export const PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX = "belconnect_provider_area_prompt_dismissed_v1_";
 
+const DEFAULT_BELAGAVI_AREAS: ServiceArea[] = [
+  { id: 1, slug: "tilakwadi", name_en: "Tilakwadi", name_hi: "तिलकवाड़ी", name_kn: "ತಿಲಕವಾಡಿ", name_mr: "टिळकवाडी", sort_order: 1 },
+  { id: 2, slug: "shahapur", name_en: "Shahapur", name_hi: "शाहपुर", name_kn: "ಶಹಾಪುರ", name_mr: "शहापूर", sort_order: 2 },
+  { id: 3, slug: "camp", name_en: "Camp", name_hi: "कैंप", name_kn: "ಕ್ಯಾಂಪ್", name_mr: "कॅम्प", sort_order: 3 },
+  { id: 4, slug: "vadgaon", name_en: "Vadgaon", name_hi: "वडगांव", name_kn: "ವಡಗಾಂವ್", name_mr: "वडगाव", sort_order: 4 },
+  { id: 5, slug: "angol", name_en: "Angol", name_hi: "अंगोल", name_kn: "ಅಂಗೋಲ್", name_mr: "अंगोळ", sort_order: 5 },
+  { id: 6, slug: "mahantesh-nagar", name_en: "Mahantesh Nagar", name_hi: "महांतेश नगर", name_kn: "ಮಹಾಂತೇಶ ನಗರ", name_mr: "महांतेश नगर", sort_order: 6 }
+];
+
 let cachedAreas: ServiceArea[] | null = null;
 let inflightAreasPromise: Promise<ServiceArea[]> | null = null;
 
@@ -22,15 +31,16 @@ export async function fetchActiveAreas(): Promise<ServiceArea[]> {
 
   inflightAreasPromise = fetch("/api/areas")
     .then(async (res) => {
-      if (!res.ok) return [];
+      if (!res.ok) return DEFAULT_BELAGAVI_AREAS;
       const data = await res.json();
       const areas = Array.isArray(data?.areas) ? (data.areas as ServiceArea[]) : [];
       if (areas.length > 0) {
         cachedAreas = areas;
+        return areas;
       }
-      return areas;
+      return DEFAULT_BELAGAVI_AREAS;
     })
-    .catch(() => [])
+    .catch(() => DEFAULT_BELAGAVI_AREAS)
     .finally(() => {
       inflightAreasPromise = null;
     });
