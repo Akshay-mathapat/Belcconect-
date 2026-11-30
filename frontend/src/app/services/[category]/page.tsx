@@ -350,9 +350,6 @@ function ServicesCategoryContent() {
                               <MapPin className="h-3 w-3 text-primary flex-shrink-0" />
                               {formatProviderAreaLabel(pro.servesAllAreas, pro.areaSlugs, areas, locale, t)}
                             </span>
-                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg text-xs">
-                              Home Visit: ₹250
-                            </span>
                           </div>
                         </div>
                       </div>
@@ -363,7 +360,7 @@ function ServicesCategoryContent() {
 
                       <p className="text-xs text-muted-foreground mb-4 flex items-center gap-1.5">
                         <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Fixed ₹250 visiting & diagnostic inspection charge. Additional repair or labor settled directly.
+                        Service scope and charges are settled directly with the provider.
                       </p>
 
                       <div className="flex items-center gap-3">

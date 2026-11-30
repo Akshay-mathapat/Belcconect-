@@ -102,9 +102,6 @@ export default function BookingAlertBanner() {
                 <Calendar className="w-3.5 h-3.5 text-primary" />
                 {alert.date} {alert.time ? `• ${alert.time}` : ""}
               </span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md">
-                Visit Fee: ₹{alert.visitingCharge || 250}
-              </span>
             </div>
             {alert.address && (
               <div className="flex items-start gap-1.5 text-muted-foreground pt-1 border-t border-border/40">

@@ -579,7 +579,7 @@ snapDestInstructions
         validProviderId,
         "NEW_BOOKING",
         "🔔 New Customer Booking!",
-        `${customerDisplayName} booked ${serviceName} for ${date} at ${time || "10:00 AM"}. Fixed visit fee: ₹250.`,
+        `${customerDisplayName} booked ${serviceName} for ${date} at ${time || "10:00 AM"}.`,
         bookingId
       ]
     ).catch((e) => console.warn("Failed to create provider notification:", e));
@@ -594,7 +594,7 @@ snapDestInstructions
         validCustomerId,
         "BOOKING_CONFIRMED",
         "Booking Request Placed",
-        `Your booking for ${serviceName} on ${date} is placed. Fixed visiting fee: ₹250.`,
+        `Your booking for ${serviceName} on ${date} is placed.`,
         bookingId
       ]
     ).catch((e) => console.warn("Failed to create customer notification:", e));
@@ -602,14 +602,13 @@ snapDestInstructions
     // Non-blocking Web / FCM Push to Provider
     sendPushToUser(validProviderId, {
       title: "🔔 New Customer Booking!",
-      body: `${customerDisplayName} booked ${serviceName} for ${date}. Fixed visit fee: ₹250.`,
+      body: `${customerDisplayName} booked ${serviceName} for ${date}.`,
       data: {
         type: "new_booking",
         bookingId,
         serviceName,
         date,
-        time: time || "10:00 AM",
-        visitingCharge: "250"
+        time: time || "10:00 AM"
       }
     }).catch(() => {});
 

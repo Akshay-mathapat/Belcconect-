@@ -621,19 +621,12 @@ function BookingFlow() {
                       <p className="text-sm text-foreground whitespace-pre-line">{workDescription.trim()}</p>
                     </div>
                   )}
-                  <div className="border-t border-border/60 pt-3 mt-3 flex justify-between items-center">
-                    <div>
-                      <span className="text-sm font-medium text-foreground block">{t("booking.visitingChargeTitle") || "Home Visit & Inspection"}</span>
-                      <span className="text-xs text-muted-foreground">Fixed fee on provider arrival</span>
-                    </div>
-                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">₹250</span>
-                  </div>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300">
-                  <p className="font-semibold mb-0.5">Fixed ₹250 Visiting Charge</p>
+                  <p className="font-semibold mb-0.5">Direct Settlement</p>
                   <p className="text-[11px] leading-relaxed">
-                    Pay ₹250 directly to the service provider after inspection (Cash or UPI). Additional labor or spare parts will be quoted directly before starting work.
+                    Labor or spare parts costs are quoted and settled directly with the service provider (Cash or UPI) before starting work.
                   </p>
                 </div>
               </div>
@@ -651,7 +644,7 @@ function BookingFlow() {
                 <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="text-xs sm:text-sm text-foreground space-y-1">
                   <p className="font-semibold text-amber-900 dark:text-amber-200">
-                    Fixed Visiting Charge: ₹250 (Pay provider directly on arrival via Cash/UPI). Additional repair charges are settled directly between you and the provider. BelConnect does not take commission.
+                    Charges are settled directly between you and the provider (Cash or UPI). BelConnect does not take commission.
                   </p>
                 </div>
               </div>
@@ -665,10 +658,6 @@ function BookingFlow() {
                 <div className="flex justify-between items-center text-sm py-1 border-b border-border/50">
                   <span className="text-muted-foreground">Provider</span>
                   <span className="font-semibold text-foreground">{getProviderName(proId)}</span>
-                </div>
-                <div className="flex justify-between items-center text-sm py-1 border-b border-border/50">
-                  <span className="text-muted-foreground">Fixed Visit Charge</span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">₹250</span>
                 </div>
                 <div className="flex justify-between items-center text-sm py-1 border-b border-border/50">
                   <span className="text-muted-foreground">Schedule</span>
