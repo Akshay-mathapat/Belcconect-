@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Building2 } from "lucide-react";
 import Link from "next/link";
 import { SITE_NAME } from "@/constants/site";
 import { useTranslation } from "@/lib/i18n";
+import { useAuthStore } from "@/store/useAuthStore";
 import { LeftBrandPanel } from "./LeftBrandPanel";
 import { LoginForm } from "./LoginForm";
 import { SignupForm } from "./SignupForm";
@@ -19,9 +20,33 @@ interface AuthLayoutProps {
 
 export function AuthLayout({ initialMode = "login" }: AuthLayoutProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const { currentUser, sessionChecked, checkSession } = useAuthStore();
+  const [isHydrated, setIsHydrated] = useState(false);
   const accountType = normalizeOAuthAccountType(searchParams.get("accountType") || searchParams.get("role")) || "customer";
   const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot">(initialMode);
+
+  useEffect(() => {
+    setIsHydrated(useAuthStore.persist.hasHydrated());
+    const unsub = useAuthStore.persist.onFinishHydration(() => setIsHydrated(true));
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!sessionChecked) {
+      checkSession().catch(() => {});
+    }
+  }, [sessionChecked, checkSession]);
+
+  useEffect(() => {
+    if (!isHydrated || !sessionChecked || !currentUser) return;
+    if (currentUser.role === "provider") {
+      router.replace("/provider");
+    } else if (currentUser.role === "job_provider") {
+      router.replace("/jobprovider/dashboard");
+    }
+  }, [isHydrated, sessionChecked, currentUser, router]);
 
   useEffect(() => {
     if (initialMode) {

@@ -62,9 +62,9 @@ export const GoogleButton = memo(function GoogleButton({ accountType, roleNeutra
       console.error("SW Registration error:", err)
     );
 
-    const rawReturnUrl = searchParams.get("returnUrl");
+    const rawReturnUrl = searchParams.get("returnUrl") || searchParams.get("returnTo") || searchParams.get("redirect");
     const safeReturnUrl = getSafeReturnUrl(rawReturnUrl);
-    if (safeReturnUrl) {
+    if (safeReturnUrl && safeReturnUrl !== "/") {
       router.push(safeReturnUrl);
     } else {
       switch (user.role) {
