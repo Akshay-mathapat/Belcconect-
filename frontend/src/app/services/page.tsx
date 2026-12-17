@@ -31,6 +31,7 @@ function ServicesContent() {
   const [areas, setAreas] = useState<ServiceArea[]>([]);
   const [selectedAreaSlug, setSelectedAreaSlug] = useState<string>(urlArea);
   const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(false);
   const loggedZeroRef = useRef<string>("");
 
@@ -39,6 +40,20 @@ function ServicesContent() {
       if (loaded.length > 0) setAreas(loaded);
     });
   }, []);
+
+  useEffect(() => {
+    const url = selectedAreaSlug
+      ? `/api/services/counts?area=${encodeURIComponent(selectedAreaSlug)}`
+      : "/api/services/counts";
+    fetch(url)
+      .then((r) => (r.ok ? r.json() : { counts: {} }))
+      .then((data) => {
+        if (data && typeof data.counts === "object") {
+          setCategoryCounts(data.counts);
+        }
+      })
+      .catch(() => {});
+  }, [selectedAreaSlug]);
 
   useEffect(() => {
     if (urlArea) {
@@ -345,6 +360,12 @@ function ServicesContent() {
                                           return <IconComponent className={`h-7 w-7 ${category.iconColor}`} />;
                                         })()}
                                       </div>
+                                      {(categoryCounts[category.id] || 0) > 0 && (
+                                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                                          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                                          {categoryCounts[category.id]} {categoryCounts[category.id] === 1 ? "Pro" : "Pros"} Available
+                                        </span>
+                                      )}
                                     </div>
                                     <h3 className="text-xl font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">{category.name}</h3>
                                     <p className="text-sm text-muted-foreground line-clamp-2 mb-4 flex-1">{category.description}</p>

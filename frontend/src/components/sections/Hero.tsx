@@ -30,6 +30,7 @@ export function Hero() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedSection, setSelectedSection] = useState<string>("all");
   const [areaDropdownOpen, setAreaDropdownOpen] = useState<boolean>(false);
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -41,6 +42,20 @@ export function Hero() {
       }
     });
   }, []);
+
+  useEffect(() => {
+    const url = selectedAreaSlug
+      ? `/api/services/counts?area=${encodeURIComponent(selectedAreaSlug)}`
+      : "/api/services/counts";
+    fetch(url)
+      .then((r) => (r.ok ? r.json() : { counts: {} }))
+      .then((data) => {
+        if (data && typeof data.counts === "object") {
+          setCategoryCounts(data.counts);
+        }
+      })
+      .catch(() => {});
+  }, [selectedAreaSlug]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -276,8 +291,14 @@ export function Hero() {
                   <Link
                     href={buildAreaHref(`/services/${category.id}`, selectedAreaSlug)}
                     data-tour-category={category.id}
-                    className="group flex flex-col items-center justify-center p-4 rounded-2xl border border-border bg-card hover:border-primary hover:shadow-lg hover:shadow-primary/5 transition-all duration-200 text-center h-full min-h-[104px] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    className="group relative flex flex-col items-center justify-center p-4 rounded-2xl border border-border bg-card hover:border-primary hover:shadow-lg hover:shadow-primary/5 transition-all duration-200 text-center h-full min-h-[104px] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                   >
+                    {(categoryCounts[category.id] || 0) > 0 && (
+                      <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        {categoryCounts[category.id]} {categoryCounts[category.id] === 1 ? "Pro" : "Pros"}
+                      </span>
+                    )}
                     <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${category.gradient} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform shadow-xs`}>
                       <IconComponent className={`h-6 w-6 ${category.iconColor}`} />
                     </div>

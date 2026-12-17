@@ -52,6 +52,9 @@ const privateNoIndexHeaders = privateNoIndexPaths.map((source) => ({
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  experimental: {
+    agentUpgrade: "security",
+  },
   env: {
     NEXT_PUBLIC_GOOGLE_CLIENT_ID: googleClientId,
     NEXT_PUBLIC_APP_URL: appUrl,

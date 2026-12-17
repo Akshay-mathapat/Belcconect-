@@ -1,6 +1,5 @@
 import { Hero } from "@/components/sections/Hero";
 import { TrustMetrics } from "@/components/sections/TrustMetrics";
-import { JobPortalBanner } from "@/components/sections/JobPortalBanner";
 import Footer from "@/components/sections/Footer";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { ProviderHomeRedirect } from "@/components/auth/ProviderHomeRedirect";
@@ -88,9 +87,6 @@ export default function Home() {
       <JsonLd data={[websiteSchema, organizationSchema]} />
       <Hero />
       <TrustMetrics />
-      <div className="px-4 sm:px-6 lg:px-8 mt-12 sm:mt-16">
-        <JobPortalBanner />
-      </div>
       <Footer />
     </>
   );

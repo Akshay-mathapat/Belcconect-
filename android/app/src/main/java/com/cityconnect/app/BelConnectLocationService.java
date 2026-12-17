@@ -305,8 +305,9 @@ public class BelConnectLocationService extends Service {
 
             RequestBody body = RequestBody.create(jsonBody.toString(), MediaType.parse("application/json; charset=utf-8"));
             
-            if (apiUrl == null || apiUrl.trim().isEmpty() || apiUrl.contains("localhost") || apiUrl.contains("127.0.0.1")) {
-                apiUrl = "https://belcconect.vercel.app/api";
+            if (apiUrl == null || apiUrl.trim().isEmpty()) {
+                Log.w(TAG, "BelConnectLocationService: apiUrl missing, skipping location sync");
+                return;
             }
             String base = apiUrl.trim();
             while (base.endsWith("/")) {
