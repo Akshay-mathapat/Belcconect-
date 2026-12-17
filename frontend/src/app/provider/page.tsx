@@ -26,6 +26,7 @@ import {
   Sparkles,
   CalendarX,
   ShieldAlert,
+  ShieldCheck,
   Loader2,
   X
 } from "lucide-react";
@@ -33,6 +34,7 @@ import { useEffect, useState } from "react";
 import { useProviderStore } from "@/store/useProviderStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useTranslation } from "@/lib/i18n";
+import { authFetch } from "@/lib/authFetch";
 import { ProviderChecklistCard } from "@/components/provider/ProviderChecklistCard";
 import { useOnboardingTour } from "@/components/onboarding/OnboardingContext";
 import { PROVIDER_AREA_PROMPT_DISMISSED_KEY_PREFIX } from "@/lib/areas";
@@ -121,6 +123,25 @@ export default function ProviderDashboardPage() {
   const [showAllServices, setShowAllServices] = useState(false);
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
   const [showAreaPrompt, setShowAreaPrompt] = useState(false);
+  const [areaCoverageSummary, setAreaCoverageSummary] = useState<string | null>(null);
+
+  useEffect(() => {
+    const pid = currentUser?.id;
+    if (!pid) return;
+    authFetch("/api/provider/areas")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.servesAllAreas) {
+          setAreaCoverageSummary("All Belagavi");
+        } else if (Array.isArray(data.areaSlugs) && data.areaSlugs.length > 0) {
+          setAreaCoverageSummary(`${data.areaSlugs.length} area${data.areaSlugs.length === 1 ? "" : "s"}`);
+        } else {
+          setAreaCoverageSummary("No areas set");
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.id]);
 
   useEffect(() => {
     const pid = currentUser?.id;
@@ -335,6 +356,15 @@ export default function ProviderDashboardPage() {
               </Link>
             )}
             <span className="text-xs text-blue-100 font-medium">| {t("serviceProvider.belagaviZone")}</span>
+            {areaCoverageSummary && (
+              <Link
+                href="/provider/profile#service-areas"
+                className="text-[11px] font-semibold text-blue-100 bg-white/10 hover:bg-white/20 px-2.5 py-0.5 rounded-full border border-white/15 inline-flex items-center gap-1 transition-colors"
+              >
+                <MapPin className="w-3 h-3 text-blue-200" />
+                <span>{areaCoverageSummary}</span>
+              </Link>
+            )}
           </div>
 
           <div>
@@ -405,6 +435,34 @@ export default function ProviderDashboardPage() {
           )}
         </div>
       </motion.div>
+
+      {/* ── 1.5. Verification Visibility Notice (when not yet verified) ── */}
+      {profile.verificationStatus !== "verified" && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-bold text-foreground">
+                {profile.verificationStatus === "pending" || profile.kycStatus === "Pending"
+                  ? "Verification Pending Admin Approval"
+                  : "Complete Verification to Appear in Customer Search"}
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                {profile.verificationStatus === "pending" || profile.kycStatus === "Pending"
+                  ? "Your documents are under review. Once approved by an admin, customers in your selected areas can discover and book your services."
+                  : "Customers can only book verified providers. Submit your eKYC verification so your services go live across your selected Belagavi areas."}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/provider/ekyc"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 text-xs font-bold shadow-sm transition-colors whitespace-nowrap flex-shrink-0 min-h-[44px]"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>{profile.verificationStatus === "pending" || profile.kycStatus === "Pending" ? "Check eKYC Status" : "Verify Now"}</span>
+          </Link>
+        </div>
+      )}
 
       {/* ── 1.5. Getting Started Checklist ────────────────── */}
       <ProviderChecklistCard />
