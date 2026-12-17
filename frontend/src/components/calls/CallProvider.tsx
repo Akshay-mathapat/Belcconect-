@@ -1223,6 +1223,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     // Otherwise, light heartbeat poll every 15 seconds.
     const isBookingPage = pathname?.includes("/bookings") || pathname?.includes("/provider/bookings");
     const getPollInterval = () => {
+      if (!socketConnectedRef.current && callStateRef.current !== "IDLE") return 1000;
       if (!socketConnectedRef.current) return 3000;
       if (isBookingPage) return 3500;
       if (callStateRef.current !== "IDLE") return 2500;
@@ -1625,14 +1626,18 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {(callState === "ACTIVE" || callState === "ACCEPTING") && activeCall && (
-        <ActiveCall
-          call={activeCall}
-          livekit={livekitCredentials}
-          currentUserId={currentUserId}
-          onEndCall={endCall}
-        />
-      )}
+      {(callState === "ACTIVE" ||
+        callState === "ACCEPTING" ||
+        (callState === "OUTGOING" && Boolean(livekitCredentials?.roomName))) &&
+        activeCall && (
+          <ActiveCall
+            call={activeCall}
+            livekit={livekitCredentials}
+            currentUserId={currentUserId}
+            onEndCall={endCall}
+            prewarmOnly={callState === "OUTGOING"}
+          />
+        )}
 
       {/* Call Ended / Declined Floating Toast Notice */}
       {callEndedNotice && (

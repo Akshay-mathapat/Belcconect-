@@ -8,13 +8,15 @@ interface ActiveCallProps {
   livekit: LiveKitCredentials | null;
   currentUserId: string;
   onEndCall: () => void;
+  prewarmOnly?: boolean;
 }
 
 export default function ActiveCall({
   call,
   livekit,
   currentUserId,
-  onEndCall
+  onEndCall,
+  prewarmOnly = false
 }: ActiveCallProps) {
   return (
     <LiveKitVoiceCall
@@ -22,6 +24,7 @@ export default function ActiveCall({
       livekit={livekit}
       currentUserId={currentUserId}
       onEndCall={onEndCall}
+      prewarmOnly={prewarmOnly}
     />
   );
 }

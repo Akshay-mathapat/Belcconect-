@@ -32,6 +32,7 @@ interface LiveKitVoiceCallProps {
   livekit: LiveKitCredentials | null;
   currentUserId: string;
   onEndCall: () => void;
+  prewarmOnly?: boolean;
 }
 
 /**
@@ -674,7 +675,8 @@ export default function LiveKitVoiceCall({
   call,
   livekit,
   currentUserId,
-  onEndCall
+  onEndCall,
+  prewarmOnly = false
 }: LiveKitVoiceCallProps) {
   const [connectError, setConnectError] = useState<string | null>(null);
   const [mediaRetryGeneration, setMediaRetryGeneration] = useState<number>(0);
@@ -683,12 +685,14 @@ export default function LiveKitVoiceCall({
   // Connected call protection: guarantee ringtone and ringback are stopped instantly
   // and ensure Chromium MediaSession notification is neutralized
   useEffect(() => {
-    callAudioManager.stopAll();
+    if (!prewarmOnly) {
+      callAudioManager.stopAll();
+    }
     suppressMediaSession();
     return () => {
       suppressMediaSession();
     };
-  }, []);
+  }, [prewarmOnly]);
 
   const handleRoomDisconnected = useCallback(() => {
     console.log("[LIVEKIT_STATE] disconnected. Ending call locally.");
@@ -771,9 +775,12 @@ export default function LiveKitVoiceCall({
       serverUrl={livekit.serverUrl}
       token={livekit.participantToken}
       connect={true}
-      audio={true}
+      audio={!prewarmOnly}
       video={false}
-      onDisconnected={handleRoomDisconnected}
+      onDisconnected={() => {
+        if (prewarmOnly) return;
+        handleRoomDisconnected();
+      }}
       onError={(err) => {
         const serverHost = (() => { try { return new URL(livekit.serverUrl).hostname; } catch { return "unknown"; } })();
         console.error("[LIVEKIT_ERROR]", {
@@ -784,17 +791,19 @@ export default function LiveKitVoiceCall({
           callId: call.id
         });
         const msg = err?.message || "";
-        if (!msg.includes("Client initiated disconnect")) {
+        if (!prewarmOnly && !msg.includes("Client initiated disconnect")) {
           setConnectError(msg || "LiveKit connection error");
         }
       }}
     >
-      <RoomAudioRenderer volume={1.0} />
-      <LiveKitVoiceContent
-        call={call}
-        currentUserId={currentUserId}
-        onEndCall={handleUserHangup}
-      />
+      {!prewarmOnly && <RoomAudioRenderer volume={1.0} />}
+      {!prewarmOnly && (
+        <LiveKitVoiceContent
+          call={call}
+          currentUserId={currentUserId}
+          onEndCall={handleUserHangup}
+        />
+      )}
     </LiveKitRoom>
   );
 }
