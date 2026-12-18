@@ -21,10 +21,12 @@ import {
   User,
   Settings,
   LogOut,
-  ArrowRight
+  ArrowRight,
+  HelpCircle
 } from "lucide-react";
 import { useProviderStore } from "@/store/useProviderStore";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useOnboardingTour } from "@/components/onboarding/OnboardingContext";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { useTranslation, LOCALES } from "@/lib/i18n";
 import { SITE_NAME } from "@/constants/site";
@@ -43,6 +45,7 @@ export default function ProviderLayout({
 
   const { profile, fetchProviderBookings, fetchProviderServices } = useProviderStore();
   const { currentUser, isCheckingSession, sessionChecked, checkSession, logout } = useAuthStore();
+  const { replayTour } = useOnboardingTour();
 
   useEffect(() => {
     checkSession().catch(() => {});
@@ -473,8 +476,17 @@ export default function ProviderLayout({
             )}
           </div>
 
-          {/* Mobile hamburger */}
+          {/* Mobile Quick Guide + hamburger */}
           <div className="flex items-center gap-2 lg:hidden ml-auto">
+            <button
+              type="button"
+              onClick={() => replayTour("provider")}
+              className="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/25 hover:bg-blue-500/20 transition-colors"
+              aria-label="Quick Guide"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Quick Guide</span>
+            </button>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               className="flex h-10 w-10 items-center justify-center rounded-full text-foreground hover:bg-muted transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"

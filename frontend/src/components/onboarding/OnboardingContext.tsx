@@ -209,10 +209,19 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     setRole(activeRole);
     setSkipConfirmOpen(false);
     setWelcomeOpen(false);
-    setIsOpen(true);
     setIsFinishedScreen(false);
     setCurrentStepIndex(0);
-  }, [currentUser]);
+
+    if (activeRole === "provider" && pathname !== "/provider") {
+      router.push("/provider");
+      setTimeout(() => setIsOpen(true), 250);
+    } else if (activeRole === "customer" && pathname !== "/") {
+      router.push("/");
+      setTimeout(() => setIsOpen(true), 250);
+    } else {
+      setIsOpen(true);
+    }
+  }, [currentUser, pathname, router]);
 
   const replayTour = restartTour;
 

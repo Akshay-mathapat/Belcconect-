@@ -32,6 +32,8 @@ import NotificationBell from "@/components/notifications/NotificationBell";
 
 import { InstallAppButton } from "@/components/common/InstallAppButton";
 
+import { useOnboardingTour } from "@/components/onboarding/OnboardingContext";
+
 
 
 /* ═══════ Animated Search Placeholder ═══════ */
@@ -285,6 +287,8 @@ export default function Navigation() {
   const lastScrollY = useRef(0);
 
   const { currentUser, logout, restartTour, checkSession, isCheckingSession } = useAuthStore();
+
+  const { replayTour } = useOnboardingTour();
 
   const { theme, setTheme } = useTheme();
 
@@ -678,6 +682,28 @@ export default function Navigation() {
 
 
             <div className="flex items-center gap-1">
+
+              {/* Quick Guide Tour Button */}
+
+              <button
+
+                type="button"
+
+                onClick={() => replayTour("customer")}
+
+                className="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 border border-blue-500/25 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5F5B]"
+
+                aria-label="Open Quick Guide"
+
+                suppressHydrationWarning
+
+              >
+
+                <HelpCircle className="h-3.5 w-3.5" />
+
+                <span>Quick Guide</span>
+
+              </button>
 
               {/* Install App Button */}
 
@@ -1177,6 +1203,17 @@ export default function Navigation() {
           >
 
             <div className="px-4 py-6 space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  replayTour("customer");
+                }}
+                className="mb-3 flex items-center justify-center gap-2 w-full rounded-xl border border-blue-500/30 bg-blue-500/10 py-2.5 text-center text-sm font-semibold text-blue-600 dark:text-blue-400 transition-colors hover:bg-blue-500/20"
+              >
+                <HelpCircle className="h-4 w-4" />
+                <span>Quick Guide</span>
+              </button>
 
               {/* Mobile Guest Account & Provider Portal Card */}
               {!currentUser ? (
@@ -1513,6 +1550,28 @@ export default function Navigation() {
                     </Link>
 
 
+
+                    <button
+
+                      type="button"
+
+                      onClick={() => {
+
+                        setMobileOpen(false);
+
+                        replayTour("customer");
+
+                      }}
+
+                      className="flex items-center justify-center gap-2 w-full rounded-xl border border-blue-500/30 bg-blue-500/10 py-3 text-center text-sm font-semibold text-blue-600 dark:text-blue-400 transition-colors hover:bg-blue-500/20"
+
+                    >
+
+                      <HelpCircle className="h-4 w-4" />
+
+                      <span>Quick Guide</span>
+
+                    </button>
 
                     <Link
 

@@ -92,6 +92,7 @@ export const metadata: Metadata = {
 };
 
 import { AppTour } from "@/components/onboarding/AppTour";
+import { OnboardingProvider } from "@/components/onboarding/OnboardingContext";
 
 export default function RootLayout({
   children,
@@ -110,11 +111,13 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans" suppressHydrationWarning>
         <I18nProvider>
           <ThemeProvider>
-            <CallProvider>
-              <Navigation />
-              <AppTour />
-              {children}
-            </CallProvider>
+            <OnboardingProvider>
+              <CallProvider>
+                <Navigation />
+                <AppTour />
+                {children}
+              </CallProvider>
+            </OnboardingProvider>
           </ThemeProvider>
         </I18nProvider>
       </body>

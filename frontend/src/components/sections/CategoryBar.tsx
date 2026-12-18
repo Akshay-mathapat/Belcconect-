@@ -5,17 +5,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   LayoutGrid,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   ArrowRight,
   TrendingUp,
-  Briefcase,
-  Building2,
-  Search,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SERVICE_CATEGORIES, SERVICE_TAXONOMY, SHOW_JOBS_NEW_TAG } from "@/constants/site";
+import { SERVICE_CATEGORIES, SERVICE_TAXONOMY } from "@/constants/site";
 import { getCategoryIcon } from "@/constants/categoryIcons";
 import { useTranslation } from "@/lib/i18n";
 
@@ -24,63 +20,21 @@ export default function CategoryBar() {
   const { t } = useTranslation();
 
   const [megaOpen, setMegaOpen] = useState(false);
-  const [jobsOpen, setJobsOpen] = useState(false);
   const [activeGroup, setActiveGroup] = useState<string | null>(SERVICE_TAXONOMY[0]?.items[0]?.id || null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
   const megaRef = useRef<HTMLDivElement>(null);
-  const jobsRef = useRef<HTMLDivElement>(null);
 
-  // Scroll state management
-  const updateScrollState = () => {
-    if (scrollRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
-      setCanScrollLeft(scrollLeft > 0);
-      setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 2);
-    }
-  };
-
-  useEffect(() => {
-    updateScrollState();
-    const el = scrollRef.current;
-    if (el) {
-      el.addEventListener("scroll", updateScrollState, { passive: true });
-      window.addEventListener("resize", updateScrollState);
-      return () => {
-        el.removeEventListener("scroll", updateScrollState);
-        window.removeEventListener("resize", updateScrollState);
-      };
-    }
-  }, []);
-
-  // Close mega menu or jobs menu on outside click
+  // Close mega menu on outside click
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       if (megaRef.current && !megaRef.current.contains(e.target as Node)) {
         setMegaOpen(false);
       }
-      if (jobsRef.current && !jobsRef.current.contains(e.target as Node)) {
-        setJobsOpen(false);
-      }
     };
-    if (megaOpen || jobsOpen) {
+    if (megaOpen) {
       document.addEventListener("mousedown", handleClick);
       return () => document.removeEventListener("mousedown", handleClick);
     }
-  }, [megaOpen, jobsOpen]);
-
-  const scroll = (direction: "left" | "right") => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollBy({
-        left: direction === "left" ? -200 : 200,
-        behavior: "smooth",
-      });
-    }
-  };
-
-  // Popular / featured categories to show as quick pills
-  const quickCategories = SERVICE_CATEGORIES;
+  }, [megaOpen]);
 
   // Suppress category bar in Provider and JobProvider dashboards
   if (pathname?.startsWith("/provider") || pathname?.startsWith("/jobprovider")) {
@@ -221,58 +175,6 @@ export default function CategoryBar() {
                 </motion.div>
               )}
             </AnimatePresence>
-          </div>
-
-          {/* Divider */}
-          <div className="h-6 w-px bg-border flex-shrink-0" />
-
-          {/* Scrollable category pills */}
-          <div className="relative flex-1 overflow-hidden">
-            {/* Left fade + arrow */}
-            {canScrollLeft && (
-              <button
-                onClick={() => scroll("left")}
-                className="absolute left-0 top-0 bottom-0 z-10 flex items-center pr-4 bg-gradient-to-r from-card/95 via-card/80 to-transparent"
-                aria-label="Scroll left"
-                suppressHydrationWarning
-              >
-                <ChevronLeft className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
-              </button>
-            )}
-
-            {/* Right fade + arrow */}
-            {canScrollRight && (
-              <button
-                onClick={() => scroll("right")}
-                className="absolute right-0 top-0 bottom-0 z-10 flex items-center pl-4 bg-gradient-to-l from-card/95 via-card/80 to-transparent"
-                aria-label="Scroll right"
-                suppressHydrationWarning
-              >
-                <ChevronRight className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
-              </button>
-            )}
-
-            <div
-              ref={scrollRef}
-              className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide scroll-smooth"
-              style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-            >
-              {quickCategories.map((category) => {
-                const IconComponent = getCategoryIcon(category.icon);
-                const pillName = t("categories." + category.id) !== ("categories." + category.id) ? t("categories." + category.id) : (t(category.i18nKey) !== category.i18nKey ? t(category.i18nKey) : category.name);
-                return (
-                  <Link
-                    key={category.id}
-                    href={`/services/${category.id}`}
-                    data-tour-category={category.id}
-                    className="group flex-shrink-0 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted-foreground hover:text-primary hover:bg-primary/5 transition-all duration-200 whitespace-nowrap"
-                  >
-                    <IconComponent className={`h-3.5 w-3.5 ${category.iconColor} opacity-70 group-hover:opacity-100 transition-opacity`} />
-                    {pillName}
-                  </Link>
-                );
-              })}
-            </div>
           </div>
         </div>
       </div>

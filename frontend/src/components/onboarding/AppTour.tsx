@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { OnboardingProvider, useOnboardingTour } from "./OnboardingContext";
+import { useOnboardingTour } from "./OnboardingContext";
 import { TourOverlay } from "./TourOverlay";
 import { TourCard } from "./TourCard";
 import { WelcomeModal } from "./WelcomeModal";
@@ -21,11 +21,7 @@ function TourContent() {
 }
 
 export function AppTour() {
-  return (
-    <OnboardingProvider>
-      <TourContent />
-    </OnboardingProvider>
-  );
+  return <TourContent />;
 }
 
 export function CustomerTour() {
