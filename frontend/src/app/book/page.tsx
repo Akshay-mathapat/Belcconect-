@@ -10,6 +10,7 @@ import { useAuthStore, getStoredAuthToken, getStoredUserId } from "@/store/useAu
 
 import TimeSlotPicker from "@/components/booking/TimeSlotPicker";
 import LocationPicker, { ConfirmedLocationData } from "@/components/location/LocationPicker";
+import { ensureLocationBeforeAction, openLocationSettings, type LocationGateResult } from "@/lib/locationGate";
 import { useTranslation } from "@/lib/i18n";
 import {
   fetchActiveAreas,
@@ -86,8 +87,31 @@ function BookingFlow() {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [payment, setPayment] = useState("cash");
+  const [locationGateError, setLocationGateError] = useState<LocationGateResult | null>(null);
+  const [checkingLocation, setCheckingLocation] = useState(false);
 
-  const nextStep = () => setStep(s => s + 1);
+  const verifyLocationPermission = async (): Promise<boolean> => {
+    setCheckingLocation(true);
+    try {
+      const gate = await ensureLocationBeforeAction();
+      if (!gate.allowed) {
+        setLocationGateError(gate);
+        return false;
+      }
+      setLocationGateError(null);
+      return true;
+    } finally {
+      setCheckingLocation(false);
+    }
+  };
+
+  const nextStep = async () => {
+    if (step === 1) {
+      const ok = await verifyLocationPermission();
+      if (!ok) return;
+    }
+    setStep(s => s + 1);
+  };
   const prevStep = () => setStep(s => s - 1);
 
   const getProviderName = (id: string | null) => {
@@ -135,6 +159,12 @@ function BookingFlow() {
   const handleConfirm = async (overridePhone?: string) => {
     setIsSubmitting(true);
     try {
+      const locationAllowed = await verifyLocationPermission();
+      if (!locationAllowed) {
+        setIsSubmitting(false);
+        return;
+      }
+
       let activeCustomer = currentUser;
       if (!activeCustomer) {
         activeCustomer = await useAuthStore.getState().checkSession();
@@ -385,16 +415,44 @@ function BookingFlow() {
                   />
                 </div>
               </div>
+              {locationGateError && (
+                <div className="mb-4 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs space-y-2.5">
+                  <div className="flex items-start gap-2.5 text-red-600 dark:text-red-400 font-semibold">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{locationGateError.message || "Location permission is required before booking a service."}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => verifyLocationPermission()}
+                      disabled={checkingLocation}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors cursor-pointer"
+                    >
+                      {checkingLocation ? "Checking..." : "Allow Location"}
+                    </button>
+                    {(locationGateError.permanentlyDenied || locationGateError.reason === "gps_disabled") && (
+                      <button
+                        type="button"
+                        onClick={() => openLocationSettings(locationGateError.reason)}
+                        className="px-3 py-1.5 rounded-lg border border-red-500/40 text-red-600 dark:text-red-400 font-semibold hover:bg-red-500/10 transition-colors cursor-pointer"
+                      >
+                        Open Settings
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <button
-                disabled={providerUnavailable || isSelfBooking || !workDescription.trim()}
+                disabled={providerUnavailable || isSelfBooking || !workDescription.trim() || checkingLocation}
                 onClick={nextStep}
                 className={`w-full min-h-[44px] py-3.5 rounded-xl shadow-sm text-sm font-semibold transition-all ${
-                  providerUnavailable || isSelfBooking || !workDescription.trim()
+                  providerUnavailable || isSelfBooking || !workDescription.trim() || checkingLocation
                     ? "bg-muted text-muted-foreground cursor-not-allowed border border-border"
                     : "text-primary-foreground bg-primary hover:bg-primary/90 cursor-pointer"
                 }`}
               >
-                {isSelfBooking ? "Cannot Book Own Service" : providerUnavailable ? "Provider Unavailable" : t("booking.continue")}
+                {isSelfBooking ? "Cannot Book Own Service" : providerUnavailable ? "Provider Unavailable" : checkingLocation ? "Checking Location..." : t("booking.continue")}
               </button>
             </>
           )}
@@ -678,9 +736,37 @@ function BookingFlow() {
                 </div>
               </div>
 
+              {locationGateError && (
+                <div className="mb-4 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs space-y-2.5">
+                  <div className="flex items-start gap-2.5 text-red-600 dark:text-red-400 font-semibold">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{locationGateError.message || "Location permission is required before booking a service."}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => verifyLocationPermission()}
+                      disabled={checkingLocation}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors cursor-pointer"
+                    >
+                      {checkingLocation ? "Checking..." : "Allow Location"}
+                    </button>
+                    {(locationGateError.permanentlyDenied || locationGateError.reason === "gps_disabled") && (
+                      <button
+                        type="button"
+                        onClick={() => openLocationSettings(locationGateError.reason)}
+                        className="px-3 py-1.5 rounded-lg border border-red-500/40 text-red-600 dark:text-red-400 font-semibold hover:bg-red-500/10 transition-colors cursor-pointer"
+                      >
+                        Open Settings
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <button
                 onClick={() => handleConfirm()}
-                disabled={isSubmitting}
+                disabled={isSubmitting || checkingLocation}
                 className="w-full min-h-[44px] flex justify-center items-center py-3.5 rounded-xl shadow-sm text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting ? (

@@ -2,6 +2,12 @@
 
 import { registerPlugin } from "@capacitor/core";
 
+export interface EnsureLocationPermissionResult {
+  granted: boolean;
+  gpsEnabled: boolean;
+  permanentlyDenied?: boolean;
+}
+
 export interface ProviderLocationPlugin {
   startTracking(options: {
     bookingId: string;
@@ -13,6 +19,13 @@ export interface ProviderLocationPlugin {
   }): Promise<any>;
 
   stopTracking(options?: { bookingId?: string; [key: string]: any }): Promise<any>;
+
+  ensureLocationPermission(): Promise<EnsureLocationPermissionResult>;
+
+  openAppSettings(options?: { target?: "app_settings" | "location_source" }): Promise<{
+    opened: boolean;
+    error?: string;
+  }>;
 }
 
 export const ProviderLocation: ProviderLocationPlugin =

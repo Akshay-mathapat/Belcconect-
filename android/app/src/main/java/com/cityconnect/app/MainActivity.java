@@ -140,55 +140,47 @@ public class MainActivity extends BridgeActivity {
             Log.w("MainActivity", "Could not set media playback gesture setting: " + e.getMessage());
         }
 
-        // Ensure RECORD_AUDIO runtime permission is granted
-        // for WebRTC / voice calling on Android 6+.
-        if (
-                ContextCompat.checkSelfPermission(
-                        this,
-                        Manifest.permission.RECORD_AUDIO
-                ) != PackageManager.PERMISSION_GRANTED
-        ) {
-
-            Log.i(
-                    "MainActivity",
-                    "[CALL_TRACE] Requesting RECORD_AUDIO runtime permission from user..."
-            );
-
-            ActivityCompat.requestPermissions(
-                    this,
-                    new String[]{Manifest.permission.RECORD_AUDIO},
-                    1
-            );
-
-        } else {
-
-            Log.i(
-                    "MainActivity",
-                    "[CALL_TRACE] RECORD_AUDIO runtime permission already GRANTED."
-            );
-        }
-
-        // Request notification permission on Android 13+.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-
-            if (
-                    ContextCompat.checkSelfPermission(
-                            this,
-                            Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
-            ) {
-
-                ActivityCompat.requestPermissions(
-                        this,
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                        2
-                );
-            }
-        }
+        // Request all required runtime permissions in a single batched prompt on launch
+        // (Location, Microphone for WebRTC calls, and Notifications on Android 13+).
+        requestRequiredLaunchPermissions();
 
         // Handle incoming native call action when the app
         // was launched from the notification.
         handleCallIntent(getIntent());
+    }
+
+    private void requestRequiredLaunchPermissions() {
+        java.util.List<String> missingPermissions = new java.util.ArrayList<>();
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            missingPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            missingPermissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            missingPermissions.add(Manifest.permission.RECORD_AUDIO);
+        } else {
+            Log.i("MainActivity", "[CALL_TRACE] RECORD_AUDIO runtime permission already GRANTED.");
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                missingPermissions.add(Manifest.permission.POST_NOTIFICATIONS);
+            }
+        }
+
+        if (!missingPermissions.isEmpty()) {
+            Log.i("MainActivity", "[PERMS] Requesting launch permissions: " + missingPermissions);
+            ActivityCompat.requestPermissions(
+                    this,
+                    missingPermissions.toArray(new String[0]),
+                    100
+            );
+        }
     }
 
     @Override
@@ -204,23 +196,23 @@ public class MainActivity extends BridgeActivity {
                 grantResults
         );
 
-        if (requestCode == 1) {
-
-            boolean granted =
-                    grantResults.length > 0 &&
-                            grantResults[0] == PackageManager.PERMISSION_GRANTED;
-
-            Log.i(
-                    "MainActivity",
-                    "[CALL_TRACE] RECORD_AUDIO onRequestPermissionsResult received: granted="
-                            + granted
-            );
-
-            if (granted) {
-                BelConnectCallPlugin.notifyPermissionGranted(
-                        this,
-                        "microphone"
-                );
+        if (requestCode == 1 || requestCode == 100) {
+            for (int i = 0; i < permissions.length; i++) {
+                boolean granted = i < grantResults.length
+                        && grantResults[i] == PackageManager.PERMISSION_GRANTED;
+                if (Manifest.permission.RECORD_AUDIO.equals(permissions[i])) {
+                    Log.i(
+                            "MainActivity",
+                            "[CALL_TRACE] RECORD_AUDIO onRequestPermissionsResult received: granted="
+                                    + granted
+                    );
+                    if (granted) {
+                        BelConnectCallPlugin.notifyPermissionGranted(
+                                this,
+                                "microphone"
+                        );
+                    }
+                }
             }
         }
     }

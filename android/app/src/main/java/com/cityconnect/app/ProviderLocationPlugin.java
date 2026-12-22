@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import android.Manifest;
@@ -160,5 +162,66 @@ public class ProviderLocationPlugin extends Plugin {
         ret.put("isTracking", BelConnectLocationService.isTracking());
         ret.put("bookingId", currentBookingId);
         call.resolve(ret);
+    }
+
+    private boolean isLocationServiceEnabled() {
+        LocationManager locationManager = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return locationManager.isLocationEnabled();
+        }
+        return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+    }
+
+    @PluginMethod
+    public void ensureLocationPermission(PluginCall call) {
+        if (getPermissionState("location") == PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            ret.put("gpsEnabled", isLocationServiceEnabled());
+            ret.put("permanentlyDenied", false);
+            call.resolve(ret);
+            return;
+        }
+
+        requestPermissionForAlias("location", call, "ensureLocationPermsCallback");
+    }
+
+    @PermissionCallback
+    private void ensureLocationPermsCallback(PluginCall call) {
+        boolean granted = getPermissionState("location") == PermissionState.GRANTED;
+        boolean canAskAgain = getActivity() == null
+            || ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.ACCESS_FINE_LOCATION)
+            || ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.ACCESS_COARSE_LOCATION);
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        ret.put("gpsEnabled", granted && isLocationServiceEnabled());
+        ret.put("permanentlyDenied", !granted && !canAskAgain);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        String target = call.getString("target", "app_settings");
+        try {
+            Intent intent;
+            if ("location_source".equals(target)) {
+                intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+            } else {
+                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("opened", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("opened", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
     }
 }

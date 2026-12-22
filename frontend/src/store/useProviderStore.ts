@@ -2,6 +2,7 @@
 
 import { authFetch, getClientToken } from "@/lib/authFetch";
 import { ProviderLocation } from "@/lib/providerLocationPlugin";
+import { ensureLocationBeforeAction } from "@/lib/locationGate";
 import { bookingAlertManager } from "@/lib/bookingAlertManager";
 
 import { create } from "zustand";
@@ -287,6 +288,15 @@ export const useProviderStore = create<ProviderStoreState>()(
 
       updateBookingStatus: async (id, status) => {
         try {
+          if (status === "Accepted") {
+            const gate = await ensureLocationBeforeAction();
+            if (!gate.allowed) {
+              throw new Error(
+                gate.message || "Please allow Location permission before accepting a booking."
+              );
+            }
+          }
+
           const authUser = useAuthStore.getState().currentUser;
           if (!authUser) {
             throw new Error("Unauthorized: Please sign in to update booking status.");
