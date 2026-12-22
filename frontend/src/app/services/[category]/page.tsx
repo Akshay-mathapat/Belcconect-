@@ -254,7 +254,7 @@ function ServicesCategoryContent() {
               {isLoading ? (
                 <div className="rounded-2xl border border-border bg-card p-12 text-center flex flex-col items-center justify-center gap-3">
                   <Loader2 className="h-8 w-8 text-primary animate-spin" />
-                  <p className="text-sm text-muted-foreground font-medium">Fetching verified professionals from database...</p>
+                  <p className="text-sm text-muted-foreground font-medium">Searching for verified service providers...</p>
                 </div>
               ) : filteredPros.length === 0 ? (
                 <div className="rounded-2xl border border-border bg-card p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-4">
