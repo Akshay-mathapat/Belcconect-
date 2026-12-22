@@ -463,7 +463,10 @@ export const useAuthStore = create<AuthState>()(
             const dbBookings = await res.json();
             if (!Array.isArray(dbBookings)) return;
 
-            const mappedBookings: BookingItem[] = dbBookings.map((b: any) => ({
+            // Only include bookings placed by this user as a customer
+            const personalBookings = dbBookings.filter((b: any) => !b.customerId || b.customerId === current.id);
+
+            const mappedBookings: BookingItem[] = personalBookings.map((b: any) => ({
               id: b.id,
               service: b.serviceName,
               provider: b.providerName || "Service Provider",

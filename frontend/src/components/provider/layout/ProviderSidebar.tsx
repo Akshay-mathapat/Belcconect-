@@ -15,7 +15,9 @@ import {
   ShieldCheck,
   X,
   Plus,
-  HelpCircle
+  HelpCircle,
+  Search,
+  ShoppingBag
 } from "lucide-react";
 import { useEffect } from "react";
 import { useProviderStore } from "@/store/useProviderStore";
@@ -56,6 +58,11 @@ const secondaryNavItems: NavItem[] = [
   { key: "messages", href: "/provider/messages", label: "Messages", icon: MessageSquare },
   { key: "reviews", href: "/provider/reviews", label: "Reviews", icon: Star },
   { key: "help", href: "/help", label: "Help & Support", icon: HelpCircle },
+];
+
+const personalNavItems: NavItem[] = [
+  { key: "bookService", href: "/services", label: "Book a Service", icon: Search },
+  { key: "myPersonalBookings", href: "/bookings", label: "My Personal Bookings", icon: ShoppingBag },
 ];
 
 export function ProviderSidebar({ collapsed = false, setCollapsed, mobileOpen = false, setMobileOpen }: ProviderSidebarProps) {
@@ -178,6 +185,14 @@ export function ProviderSidebar({ collapsed = false, setCollapsed, mobileOpen = 
               {secondaryNavItems.map((item) => renderNavItem(item, false))}
             </div>
 
+            {/* Personal / Book Other Services */}
+            <div className="pt-2 border-t border-border/40 space-y-1">
+              <div className="px-3 pb-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                Book Services
+              </div>
+              {personalNavItems.map((item) => renderNavItem(item, false))}
+            </div>
+
             {/* Quick Guide Replay Entry Point */}
             <button
               type="button"
@@ -275,6 +290,14 @@ export function ProviderSidebar({ collapsed = false, setCollapsed, mobileOpen = 
                       More
                     </div>
                     {secondaryNavItems.map((item) => renderNavItem(item, true))}
+                  </div>
+
+                  {/* Personal / Book Other Services */}
+                  <div className="pt-2 border-t border-border/40 space-y-1">
+                    <div className="px-3 pb-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                      Book Services
+                    </div>
+                    {personalNavItems.map((item) => renderNavItem(item, true))}
                   </div>
                 </nav>
               </div>

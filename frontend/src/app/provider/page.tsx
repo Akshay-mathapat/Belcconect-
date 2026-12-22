@@ -27,6 +27,7 @@ import {
   CalendarX,
   ShieldAlert,
   ShieldCheck,
+  Search,
   Loader2,
   X
 } from "lucide-react";
@@ -410,6 +411,14 @@ export default function ProviderDashboardPage() {
             >
               <span>{t("serviceProvider.viewBookings")}</span>
               <ArrowUpRight className="h-4 w-4" />
+            </Link>
+
+            <Link
+              href="/services"
+              className="inline-flex items-center gap-2 bg-emerald-500/20 hover:bg-emerald-500/30 text-white px-4 py-2.5 rounded-xl font-semibold text-xs border border-emerald-400/30 backdrop-blur-sm transition-all"
+            >
+              <Search className="h-4 w-4 text-emerald-200" />
+              <span>Book a Service</span>
             </Link>
 
             <button

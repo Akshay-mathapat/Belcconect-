@@ -387,8 +387,10 @@ export const useProviderStore = create<ProviderStoreState>()(
             cache: "no-store"
           });
           if (res.ok) {
-            const dbBookings = await res.json();
-            if (Array.isArray(dbBookings)) {
+            const rawBookings = await res.json();
+            if (Array.isArray(rawBookings)) {
+              // Exclude personal bookings where this provider acted as the customer
+              const dbBookings = rawBookings.filter((b: any) => !b.providerId || b.providerId === providerId);
               const current = get().bookings;
               if (JSON.stringify(current) !== JSON.stringify(dbBookings)) {
                 // If there are newly arrived "Requested" bookings, trigger the 10-second ringtone alert

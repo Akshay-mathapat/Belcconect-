@@ -108,12 +108,13 @@ export async function GET(request: Request) {
           b.no_show_type,
           b.no_show_reason,
           b.no_show_reported_by,
-          COALESCE(c.name, 'Customer') AS customer_name,
-          COALESCE(c.phone, '') AS customer_phone,
-          COALESCE(c.avatar, 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80') AS customer_photo,
+          COALESCE(c.name, sp_cust.name, 'Customer') AS customer_name,
+          COALESCE(c.phone, sp_cust.phone, '') AS customer_phone,
+          COALESCE(c.avatar, sp_cust.avatar, 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80') AS customer_photo,
           COALESCE(b.destination_address, addr.text, 'No address provided') AS address
         FROM bookings b
         LEFT JOIN customers c ON b.customer_id = c.id
+        LEFT JOIN service_providers sp_cust ON b.customer_id = sp_cust.id
         LEFT JOIN (
           SELECT DISTINCT ON (user_id) user_id, text 
           FROM addresses 
@@ -164,12 +165,13 @@ export async function GET(request: Request) {
             NULL::character varying AS no_show_type,
             NULL::text AS no_show_reason,
             NULL::character varying AS no_show_reported_by,
-            COALESCE(c.name, 'Customer') AS customer_name,
-            COALESCE(c.phone, '') AS customer_phone,
-            COALESCE(c.avatar, 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80') AS customer_photo,
+            COALESCE(c.name, sp_cust.name, 'Customer') AS customer_name,
+            COALESCE(c.phone, sp_cust.phone, '') AS customer_phone,
+            COALESCE(c.avatar, sp_cust.avatar, 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80') AS customer_photo,
             COALESCE(b.destination_address, addr.text, 'No address provided') AS address
           FROM bookings b
           LEFT JOIN customers c ON b.customer_id = c.id
+          LEFT JOIN service_providers sp_cust ON b.customer_id = sp_cust.id
           LEFT JOIN (
             SELECT DISTINCT ON (user_id) user_id, text 
             FROM addresses 
@@ -293,6 +295,12 @@ export async function POST(request: Request) {
     }
 
     const validProviderId = requestedProviderId;
+    if (validProviderId === requesterId) {
+      return NextResponse.json(
+        { error: "You cannot book your own service." },
+        { status: 400 }
+      );
+    }
     try {
       const proCheck = await query("SELECT id, is_available, verification_status FROM service_providers WHERE id = $1 LIMIT 1", [validProviderId]);
       if (proCheck.rows.length === 0) {

@@ -26,6 +26,7 @@ function BookingFlow() {
   const searchParams = useSearchParams();
   const service = searchParams.get("service") || "Service";
   const proId = searchParams.get("pro");
+  const isSelfBooking = Boolean(proId && currentUser?.id && proId === currentUser.id);
 
   const [showPhonePromptModal, setShowPhonePromptModal] = useState(false);
   const [promptPhone, setPromptPhone] = useState("");
@@ -335,11 +336,13 @@ function BookingFlow() {
             <>
               <h1 className="text-3xl font-heading font-bold tracking-tight text-foreground mb-6">{t("booking.serviceDetails")}</h1>
 
-              {providerUnavailable && (
+              {(providerUnavailable || isSelfBooking) && (
                 <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-semibold flex items-center gap-2.5 mb-6">
                   <AlertCircle className="h-4 w-4 shrink-0 text-amber-500" />
                   <span>
-                    This service provider is currently offline and unavailable for new bookings. Please select an available provider from the service catalog.
+                    {isSelfBooking
+                      ? "You cannot book your own service. Please choose another verified service provider from the catalog."
+                      : "This service provider is currently offline and unavailable for new bookings. Please select an available provider from the service catalog."}
                   </span>
                 </div>
               )}
@@ -383,15 +386,15 @@ function BookingFlow() {
                 </div>
               </div>
               <button
-                disabled={providerUnavailable || !workDescription.trim()}
+                disabled={providerUnavailable || isSelfBooking || !workDescription.trim()}
                 onClick={nextStep}
                 className={`w-full min-h-[44px] py-3.5 rounded-xl shadow-sm text-sm font-semibold transition-all ${
-                  providerUnavailable || !workDescription.trim()
+                  providerUnavailable || isSelfBooking || !workDescription.trim()
                     ? "bg-muted text-muted-foreground cursor-not-allowed border border-border"
                     : "text-primary-foreground bg-primary hover:bg-primary/90 cursor-pointer"
                 }`}
               >
-                {providerUnavailable ? "Provider Unavailable" : t("booking.continue")}
+                {isSelfBooking ? "Cannot Book Own Service" : providerUnavailable ? "Provider Unavailable" : t("booking.continue")}
               </button>
             </>
           )}
