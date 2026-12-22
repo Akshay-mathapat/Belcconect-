@@ -85,8 +85,10 @@ export default function Home() {
     <>
       <ProviderHomeRedirect />
       <JsonLd data={[websiteSchema, organizationSchema]} />
-      <Hero />
-      <TrustMetrics />
+      <main className="flex-1">
+        <Hero />
+        <TrustMetrics />
+      </main>
       <Footer />
     </>
   );

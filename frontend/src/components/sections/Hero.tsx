@@ -105,31 +105,16 @@ export function Hero() {
         
         {/* Headline — Direct user action prompt like OLX */}
         <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-10">
-          <motion.h1
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="text-3xl sm:text-4xl lg:text-5xl font-heading font-extrabold tracking-tight text-foreground"
-          >
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-heading font-extrabold tracking-tight text-foreground">
             {t("hero.title")}
-          </motion.h1>
-          <motion.p
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.1 }}
-            className="mt-3 text-base sm:text-lg text-muted-foreground"
-          >
+          </h1>
+          <p className="mt-3 text-base sm:text-lg text-muted-foreground">
             {t("hero.subtitle")}
-          </motion.p>
+          </p>
         </div>
 
         {/* OLX-Style Search & Location Control Box */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className="max-w-4xl mx-auto mb-12 sm:mb-16"
-        >
+        <div className="max-w-4xl mx-auto mb-12 sm:mb-16">
           <form 
             role="search"
             aria-label="Find local services in Belagavi"
@@ -145,7 +130,7 @@ export function Hero() {
                 data-testid="hero-area-trigger"
                 aria-haspopup="listbox"
                 aria-expanded={areaDropdownOpen}
-                aria-label={t("common.selectLocation")}
+                aria-label={`${t("common.selectLocation")}: ${selectedAreaLabel}`}
                 onClick={() => setAreaDropdownOpen(!areaDropdownOpen)}
                 className="w-full min-h-[44px] flex items-center justify-between gap-2.5 px-4 py-3 text-left text-sm font-semibold text-foreground bg-muted/50 sm:bg-transparent rounded-xl sm:rounded-full hover:bg-muted/80 transition-colors"
                 suppressHydrationWarning
@@ -161,7 +146,7 @@ export function Hero() {
               {areaDropdownOpen && (
                 <div
                   role="listbox"
-                  aria-label={t("common.selectLocation")}
+                  aria-label={`${t("common.selectLocation")}: ${selectedAreaLabel}`}
                   className="absolute top-[calc(100%+0.5rem)] left-0 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl z-50"
                 >
                   <p className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("common.selectLocation")}</p>
@@ -222,7 +207,7 @@ export function Hero() {
               <span>{t("nav.searchButton")}</span>
             </button>
           </form>
-        </motion.div>
+        </div>
 
         {/* OLX-Style Category Tiles Grid — Immediate visual orientation */}
         <div data-tour="browse-services">
@@ -246,7 +231,7 @@ export function Hero() {
               onClick={() => setSelectedSection("all")}
               className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 ${
                 selectedSection === "all"
-                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20"
+                  ? "bg-[#1D4ED8] text-white shadow-md shadow-blue-700/20"
                   : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
@@ -262,7 +247,7 @@ export function Hero() {
                   onClick={() => setSelectedSection(tax.section)}
                   className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 ${
                     isActive
-                      ? "bg-primary text-primary-foreground shadow-md shadow-primary/20"
+                      ? "bg-[#1D4ED8] text-white shadow-md shadow-blue-700/20"
                       : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
