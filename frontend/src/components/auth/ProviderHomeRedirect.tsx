@@ -34,6 +34,22 @@ export function ProviderHomeRedirect() {
 
     if (currentUser?.role === "provider") {
       router.replace("/provider");
+      return;
+    }
+
+    if (!currentUser && typeof window !== "undefined") {
+      try {
+        const isGuest =
+          window.location.search.includes("guest=1") ||
+          window.sessionStorage.getItem(GUEST_MODE_KEY) === "1" ||
+          window.sessionStorage.getItem("belconnect_login_prompt_dismissed_v1") === "1";
+
+        if (!isGuest) {
+          router.replace("/auth?mode=signup");
+        }
+      } catch {
+        router.replace("/auth?mode=signup");
+      }
     }
   }, [isHydrated, sessionChecked, currentUser, router]);
 

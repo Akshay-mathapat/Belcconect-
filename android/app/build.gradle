@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 
-def envVersionCode = System.getenv("ANDROID_VERSION_CODE") ? Integer.parseInt(System.getenv("ANDROID_VERSION_CODE")) : 9
-def envVersionName = System.getenv("ANDROID_VERSION_NAME") ?: "1.0.8"
+def envVersionCode = System.getenv("ANDROID_VERSION_CODE") ? Integer.parseInt(System.getenv("ANDROID_VERSION_CODE")) : 10
+def envVersionName = System.getenv("ANDROID_VERSION_NAME") ?: "1.0.9"
 
 android {
     namespace = "com.cityconnect.app"
