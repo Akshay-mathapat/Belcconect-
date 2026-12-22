@@ -61,7 +61,7 @@ const secondaryNavItems: NavItem[] = [
 ];
 
 const personalNavItems: NavItem[] = [
-  { key: "bookService", href: "/services", label: "Book a Service", icon: Search },
+  { key: "bookService", href: "/services", label: "Book a Service", icon: Search, tourAttr: "provider-book-service" },
   { key: "myPersonalBookings", href: "/bookings", label: "My Personal Bookings", icon: ShoppingBag },
 ];
 

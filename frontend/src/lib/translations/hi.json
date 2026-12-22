@@ -831,5 +831,11 @@
     "bookingAreaMismatchTitle": "प्रदाता इस क्षेत्र में सेवा नहीं दे सकता।",
     "bookingAreaMismatchDesc": "पता {addressArea} का लगता है। प्रदाता {providerAreas} में सेवा देते हैं।",
     "continueAnyway": "फिर भी जारी रखें"
+  },
+  "tour": {
+    "provider": {
+      "bookServiceTitle": "स्वयं कोई भी सेवा बुक करें",
+      "bookServiceDesc": "घर या काम पर मदद चाहिए? एक सेवा प्रदाता के रूप में भी, आप किसी अन्य सत्यापित पेशेवर को बुक करने के लिए Book a Service पर क्लिक कर सकते हैं और My Personal Bookings में ट्रैक कर सकते हैं।"
+    }
   }
 }

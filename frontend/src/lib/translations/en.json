@@ -828,7 +828,9 @@
       "kycTitle": "Verified Pro Badge",
       "kycDesc": "Upload your identification and credentials to get a verified trust badge.",
       "readyTitle": "Ready to Earn!",
-      "readyDesc": "Turn your availability ON and start accepting local service requests."
+      "readyDesc": "Turn your availability ON and start accepting local service requests.",
+      "bookServiceTitle": "Book Any Service Yourself",
+      "bookServiceDesc": "Need help at home or work? Even as a service provider, you can click Book a Service to hire another verified professional and track it in My Personal Bookings."
     },
     "watchVideoGuide": "Watch Video Guide",
     "videoGuideTitle": "Video Walkthrough & Tutorials",

@@ -415,6 +415,7 @@ export default function ProviderDashboardPage() {
 
             <Link
               href="/services"
+              data-tour="provider-book-service"
               className="inline-flex items-center gap-2 bg-emerald-500/20 hover:bg-emerald-500/30 text-white px-4 py-2.5 rounded-xl font-semibold text-xs border border-emerald-400/30 backdrop-blur-sm transition-all"
             >
               <Search className="h-4 w-4 text-emerald-200" />

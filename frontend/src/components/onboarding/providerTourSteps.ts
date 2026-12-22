@@ -34,6 +34,14 @@ export const providerTourSteps: TourStep[] = [
     advanceOnTargetClick: false,
   },
   {
+    id: "book-service",
+    targetDataAttr: "provider-book-service",
+    title: "tour.provider.bookServiceTitle",
+    description: "tour.provider.bookServiceDesc",
+    allowTargetInteraction: true,
+    advanceOnTargetClick: false,
+  },
+  {
     id: "kyc",
     targetDataAttr: "provider-kyc",
     title: "tour.provider.kycTitle",
