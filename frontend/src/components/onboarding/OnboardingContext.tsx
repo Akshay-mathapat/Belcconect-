@@ -69,6 +69,17 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     return unsubscribe;
   }, []);
 
+  // Close the provider tour automatically if the provider navigates off /provider
+  // (for example, after clicking "Book a Service" to open /services).
+  useEffect(() => {
+    if (role === "provider" && (isOpen || welcomeOpen) && !pathname.startsWith("/provider")) {
+      setIsOpen(false);
+      setWelcomeOpen(false);
+      setIsFinishedScreen(false);
+      setSkipConfirmOpen(false);
+    }
+  }, [role, isOpen, welcomeOpen, pathname]);
+
   useEffect(() => {
     if (!isAuthHydrated || !currentUser?.id) {
       setHasUserCompletedOrSkipped(true);
