@@ -21,7 +21,10 @@ interface CallContextType {
   activeCall: CallRecord | null;
   livekitCredentials: LiveKitCredentials | null;
   callState: "IDLE" | "CREATING" | "OUTGOING" | "INCOMING" | "ACCEPTING" | "ACTIVE";
-  startCall: (bookingId: string) => Promise<void>;
+  startCall: (
+    bookingId: string,
+    options?: { receiverId?: string; receiverName?: string; serviceName?: string }
+  ) => Promise<void>;
   acceptCall: () => Promise<void>;
   rejectCall: () => Promise<void>;
   endCall: () => Promise<void>;
@@ -1253,7 +1256,10 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   }, [currentUserId, getHeaders, fetchMyLiveKitToken, clearOutgoingTimeout, handleRemoteCallEnded, pathname]);
 
   // ─── startCall ────────────────────────────────────────────────────────────
-  const startCall = useCallback(async (bookingId: string) => {
+  const startCall = useCallback(async (
+    bookingId: string,
+    options?: { receiverId?: string; receiverName?: string; serviceName?: string }
+  ) => {
     if (callStartInProgressRef.current || callStateRef.current !== "IDLE" || activeCallRef.current) return;
     if (!currentUserIdRef.current) {
       console.error("[CALL_ERROR] Please log in to initiate a voice call.");
@@ -1270,9 +1276,9 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       id: tempId,
       bookingId,
       callerId: currentUserIdRef.current,
-      receiverId: "pending",
+      receiverId: options?.receiverId || "pending",
       callerName: currentUser?.name || "Customer",
-      receiverName: "Service Partner",
+      receiverName: options?.receiverName || "Service Partner",
       status: "INITIATED",
       createdAt: new Date().toISOString(),
       startedAt: new Date().toISOString(),
@@ -1315,10 +1321,13 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     }, 45000);
 
     try {
+      const payload = bookingId
+        ? { bookingId }
+        : { providerId: options?.receiverId, serviceName: options?.serviceName };
       const res = await fetch("/api/calls", {
         method: "POST",
         headers: getHeaders(),
-        body: JSON.stringify({ bookingId })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       console.log(`[CALL_PERF] start_call_api_ms=${Date.now() - clickTime}`);

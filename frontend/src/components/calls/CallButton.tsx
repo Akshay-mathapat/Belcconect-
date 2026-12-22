@@ -8,20 +8,28 @@ import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { AuthRequiredDialog } from "@/components/auth/AuthRequiredDialog";
 
 interface CallButtonProps {
-  bookingId: string;
+  bookingId?: string;
   receiverId?: string;
+  providerId?: string;
+  providerName?: string;
+  serviceName?: string;
   bookingStatus?: string;
   size?: "sm" | "md" | "lg";
   className?: string;
   title?: string;
+  label?: string;
 }
 
 export default function CallButton({
   bookingId,
+  providerId,
+  providerName,
+  serviceName,
   bookingStatus,
   size = "md",
   className = "",
-  title
+  title,
+  label
 }: CallButtonProps) {
   const { startCall, isCalling } = useCallContext();
   const { t } = useTranslation();
@@ -53,7 +61,14 @@ export default function CallButton({
   const initiateCall = () => {
     if (loading || isCalling) return;
     setLoading(true);
-    startCall(bookingId)
+    const callPromise = bookingId
+      ? startCall(bookingId)
+      : startCall("", {
+          receiverId: providerId,
+          receiverName: providerName,
+          serviceName
+        });
+    callPromise
       .catch(() => {})
       .finally(() => {
         setLoading(false);
@@ -97,6 +112,7 @@ export default function CallButton({
         ) : (
           <Phone className={`${iconSize} ${isInactive ? "text-muted-foreground" : "text-foreground"}`} />
         )}
+        {label && <span className="ml-1.5 text-sm font-semibold">{label}</span>}
       </button>
 
       <AuthRequiredDialog {...authDialogProps} />

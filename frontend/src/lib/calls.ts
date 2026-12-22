@@ -55,7 +55,7 @@ function generateCallId(): string {
 export async function createCallRecord(
   callerId: string,
   receiverId: string,
-  bookingId: string
+  bookingId: string | null
 ): Promise<CallRecord> {
   const id = generateCallId();
   const res = await query(
@@ -169,6 +169,26 @@ export async function getActiveCallForBooking(bookingId: string, maxAgeSeconds =
      ORDER BY created_at DESC 
      LIMIT 1`,
     [bookingId]
+  );
+
+  if (res.rows.length === 0) return null;
+  return getCallById(res.rows[0].id);
+}
+
+export async function getActiveEnquiryCall(
+  userA: string,
+  userB: string,
+  maxAgeSeconds = 60
+): Promise<CallRecord | null> {
+  const res = await query(
+    `SELECT id FROM calls
+     WHERE booking_id IS NULL
+       AND ((caller_id = $1 AND receiver_id = $2) OR (caller_id = $2 AND receiver_id = $1))
+       AND status IN ('INITIATED', 'RINGING', 'ACCEPTED', 'CONNECTED')
+       AND created_at >= NOW() - INTERVAL '${maxAgeSeconds} seconds'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [userA, userB]
   );
 
   if (res.rows.length === 0) return null;

@@ -5,6 +5,7 @@ import { generateLiveKitToken } from "@/lib/livekitToken";
 import {
   createCallRecord,
   getActiveCallForBooking,
+  getActiveEnquiryCall,
   getCallHistoryForUser,
   getUserRateLimitCount,
   autoExpireStaleCalls,
@@ -47,13 +48,116 @@ export async function POST(request: Request) {
 
     const authenticatedUserId = authUser.userId;
     const body = await request.json();
-    const { bookingId } = body;
+    const { bookingId, providerId, serviceName } = body;
 
-    if (!bookingId) {
-      return NextResponse.json({ error: "bookingId is required" }, { status: 400 });
+    if (!bookingId && !providerId) {
+      return NextResponse.json({ error: "bookingId or providerId is required" }, { status: 400 });
     }
 
     const maxCallsPerHour = process.env.NODE_ENV === "production" ? 20 : 1000;
+
+    // Pre-booking enquiry call flow (no bookingId yet)
+    if (!bookingId && providerId) {
+      if (providerId === authenticatedUserId) {
+        return NextResponse.json({ error: "You cannot call yourself" }, { status: 400 });
+      }
+
+      const [recentCallCount, providerRes] = await Promise.all([
+        getUserRateLimitCount(authenticatedUserId, 1),
+        query(
+          `SELECT id, name, is_available FROM service_providers WHERE id = $1`,
+          [providerId]
+        ).catch(() => ({ rows: [] }))
+      ]);
+
+      if (recentCallCount >= maxCallsPerHour) {
+        return NextResponse.json(
+          { error: `Call rate limit exceeded. Maximum ${maxCallsPerHour} call attempts per hour.` },
+          { status: 429 }
+        );
+      }
+
+      if (providerRes.rows.length === 0) {
+        return NextResponse.json({ error: "Service provider not found" }, { status: 404 });
+      }
+
+      const receiverId = providerRes.rows[0].id as string;
+      const [isReceiverBusy, existingCall] = await Promise.all([
+        checkUserBusy(receiverId),
+        getActiveEnquiryCall(authenticatedUserId, receiverId)
+      ]);
+
+      if (isReceiverBusy) {
+        const busyCallRecord = await createCallRecord(authenticatedUserId, receiverId, null);
+        const updatedBusyCall = await updateCallStatus(busyCallRecord.id, "BUSY");
+        if (updatedBusyCall) {
+          sendCallSignal({ type: "call:busy", targetUserId: authenticatedUserId, call: updatedBusyCall }).catch(() => {});
+        }
+        return NextResponse.json(
+          { error: "User is currently on another call.", status: "BUSY" },
+          { status: 409 }
+        );
+      }
+
+      if (existingCall) {
+        let existingLivekit = null;
+        if (existingCall.status === "ACCEPTED" || existingCall.status === "CONNECTED") {
+          existingLivekit = await generateLiveKitToken(existingCall.id, authenticatedUserId).catch(() => null);
+        }
+        return NextResponse.json({
+          success: true,
+          call: existingCall,
+          livekit: existingLivekit,
+          message: "Existing active call session retrieved"
+        });
+      }
+
+      const callRecord = await createCallRecord(authenticatedUserId, receiverId, null);
+      const ringingCallRecord = (await updateCallStatus(callRecord.id, "RINGING")) || callRecord;
+
+      sendCallSignal({
+        type: "call:ring",
+        targetUserId: receiverId,
+        call: ringingCallRecord
+      }).catch(() => {});
+
+      callSignaling.emitCallEvent({
+        type: "call:ring",
+        call: ringingCallRecord,
+        timestamp: Date.now()
+      });
+
+      const enquiryLabel = serviceName ? `${serviceName} Enquiry` : "Service Enquiry";
+      sendPushToUser(receiverId, {
+        title: "Incoming Enquiry Call 📞",
+        body: `A customer is calling to enquire about ${serviceName || "your service"}`,
+        data: {
+          type: "call:incoming",
+          callId: ringingCallRecord.id,
+          url: `/?activeCall=true&callId=${ringingCallRecord.id}`
+        }
+      }).catch(() => {});
+
+      sendCallPushWakeUp(receiverId, {
+        type: "incoming_call",
+        callId: ringingCallRecord.id,
+        bookingId: "",
+        callerName: ringingCallRecord.callerName || "Customer",
+        serviceName: enquiryLabel
+      }).catch(() => {});
+
+      const callerLiveKit = await generateLiveKitToken(ringingCallRecord.id, actualCallerIdSafe(authenticatedUserId)).catch(() => null);
+
+      return NextResponse.json({
+        success: true,
+        call: ringingCallRecord,
+        livekit: callerLiveKit
+      });
+    }
+
+    function actualCallerIdSafe(id: string) {
+      return id;
+    }
 
     // 3. Parallel Execution: Rate limit count & Booking lookup DB queries
     const [recentCallCount, bookingRes] = await Promise.all([

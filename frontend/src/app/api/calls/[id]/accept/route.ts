@@ -36,9 +36,10 @@ export async function POST(
 
     // Idempotent recovery if already ACCEPTED or CONNECTED by this receiver
     if (call.status === "ACCEPTED" || call.status === "CONNECTED") {
+      const roomKey = call.bookingId || call.id;
       const [callerLiveKit, receiverLiveKit] = await Promise.all([
-        generateLiveKitToken(call.bookingId, call.callerId),
-        generateLiveKitToken(call.bookingId, call.receiverId)
+        generateLiveKitToken(roomKey, call.callerId),
+        generateLiveKitToken(roomKey, call.receiverId)
       ]);
       const currentLiveKit = authUser.userId === call.callerId ? callerLiveKit : receiverLiveKit;
 
@@ -80,10 +81,11 @@ export async function POST(
     }
 
     const updatedCall = acceptResult.call;
+    const roomKey = updatedCall.bookingId || updatedCall.id;
 
     const [callerLiveKit, receiverLiveKit] = await Promise.all([
-      generateLiveKitToken(updatedCall.bookingId, updatedCall.callerId),
-      generateLiveKitToken(updatedCall.bookingId, updatedCall.receiverId)
+      generateLiveKitToken(roomKey, updatedCall.callerId),
+      generateLiveKitToken(roomKey, updatedCall.receiverId)
     ]);
 
     // Non-blocking fire-and-forget signal broadcast to caller and receiver

@@ -6,7 +6,9 @@ import { ArrowLeft, Star, Search, User, UserX, Loader2, MapPin } from "lucide-re
 import Link from "next/link";
 import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { useAuthStore } from "@/store/useAuthStore";
 import { AuthRequiredDialog } from "@/components/auth/AuthRequiredDialog";
+import CallButton from "@/components/calls/CallButton";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import { useTranslation } from "@/lib/i18n";
 import { AreaSelector } from "@/components/common/AreaSelector";
@@ -25,6 +27,7 @@ import { SERVICE_CATEGORIES } from "@/constants/site";
 
 function ServicesCategoryContent() {
   const { locale, t } = useTranslation();
+  const { currentUser } = useAuthStore();
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -363,7 +366,7 @@ function ServicesCategoryContent() {
                         Service scope and charges are settled directly with the provider.
                       </p>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="button"
                           data-tour-book-button="true"
@@ -372,6 +375,16 @@ function ServicesCategoryContent() {
                         >
                           Book Now
                         </button>
+                        {currentUser?.id !== pro.providerId && (
+                          <CallButton
+                            providerId={pro.providerId}
+                            providerName={pro.name}
+                            serviceName={category.name}
+                            label="Call"
+                            title="Call provider to enquire before booking"
+                            className="px-4 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                          />
+                        )}
                         <Link
                           href={`/provider-profile/${pro.providerId}`}
                           className="inline-flex items-center justify-center rounded-xl border border-border bg-transparent px-5 py-2 text-sm font-semibold text-foreground transition-all hover:bg-muted"

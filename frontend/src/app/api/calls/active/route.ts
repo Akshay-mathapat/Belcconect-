@@ -19,9 +19,9 @@ export async function GET(request: Request) {
     }
 
     let livekit = null;
-    if ((call.status === "ACCEPTED" || call.status === "CONNECTED") && call.bookingId) {
+    if (call.status === "ACCEPTED" || call.status === "CONNECTED") {
       try {
-        livekit = await generateLiveKitToken(call.bookingId, userId);
+        livekit = await generateLiveKitToken(call.bookingId || call.id, userId);
       } catch (tokenErr) {
         console.warn("[active/route] Failed to generate LiveKit token for user:", tokenErr);
       }
