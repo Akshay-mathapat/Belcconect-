@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Sun, Sunset, Moon, Calendar as CalendarIcon, Clock, AlertCircle, CheckCircle2 } from "lucide-react";
-import { useProviderStore } from "@/store/useProviderStore";
-import { AvailabilitySchedule } from "@/types/provider";
+import { Sun, Sunset, Moon, Zap, Calendar as CalendarIcon, Clock, AlertCircle, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
+
+const INSTANT_SLOT = "Instant (ASAP)";
 
 interface TimeSlotPickerProps {
   selectedDate: string; // YYYY-MM-DD format
@@ -14,10 +14,11 @@ interface TimeSlotPickerProps {
   providerId?: string | null;
 }
 
-// Format 24-hour number to 12-hour AM/PM string
+// Format 24-hour number (0-24) to 12-hour AM/PM string
 function format12Hour(hour: number): string {
-  const isPM = hour >= 12;
-  const display = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
+  const h = ((hour % 24) + 24) % 24;
+  const isPM = h >= 12;
+  const display = h > 12 ? h - 12 : h === 0 ? 12 : h;
   return `${display}:00 ${isPM ? "PM" : "AM"}`;
 }
 
@@ -113,45 +114,27 @@ function getNext7Days() {
   return days;
 }
 
-// Compute slots based on provider schedule
-function getSlotsForDay(dayOfWeek: string, schedule: AvailabilitySchedule[]) {
-  const daySchedule = schedule.find((s) => s.day.toLowerCase() === dayOfWeek.toLowerCase()) || {
-    day: dayOfWeek,
-    isWorking: true,
-    startTime: "09:00",
-    endTime: "19:00",
-    breakStart: "13:00",
-    breakEnd: "14:00",
-  };
-
-  if (!daySchedule.isWorking) {
-    return { isOff: true, morning: [], afternoon: [], evening: [] };
-  }
-
-  const start = parseInt((daySchedule.startTime || "09:00").split(":")[0], 10);
-  const end = parseInt((daySchedule.endTime || "19:00").split(":")[0], 10);
-  const bStart = parseInt((daySchedule.breakStart || "13:00").split(":")[0], 10);
-  const bEnd = parseInt((daySchedule.breakEnd || "14:00").split(":")[0], 10);
-
+// Compute full 24x7 hourly slots (12:00 AM - 12:00 AM)
+function get24x7Slots() {
+  const lateNight: string[] = [];
   const morning: string[] = [];
   const afternoon: string[] = [];
-  const evening: string[] = [];
+  const eveningNight: string[] = [];
 
-  for (let h = start; h < end; h++) {
-    // Skip slots during provider break time
-    if (h >= bStart && h < bEnd) continue;
-
+  for (let h = 0; h < 24; h++) {
     const label = `${format12Hour(h)} – ${format12Hour(h + 1)}`;
-    if (h < 12) {
+    if (h < 6) {
+      lateNight.push(label);
+    } else if (h < 12) {
       morning.push(label);
     } else if (h < 17) {
       afternoon.push(label);
     } else {
-      evening.push(label);
+      eveningNight.push(label);
     }
   }
 
-  return { isOff: false, morning, afternoon, evening };
+  return { isOff: false, lateNight, morning, afternoon, eveningNight };
 }
 
 export default function TimeSlotPicker({
@@ -162,7 +145,6 @@ export default function TimeSlotPicker({
   providerId,
 }: TimeSlotPickerProps) {
   const { t } = useTranslation();
-  const { schedule } = useProviderStore();
   const days = getNext7Days();
 
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
@@ -230,19 +212,23 @@ export default function TimeSlotPicker({
     dayOfWeek: new Date(selectedDate || Date.now()).toLocaleDateString("en-US", { weekday: "long" }),
   };
 
-  const rawSlotData = getSlotsForDay(selectedDayObj.dayOfWeek, schedule);
+  const rawSlotData = get24x7Slots();
+  const allRawSlots = rawSlotData.lateNight.concat(
+    rawSlotData.morning,
+    rawSlotData.afternoon,
+    rawSlotData.eveningNight
+  );
 
   // Filter out already-booked or past time slots so earlier/passed timings are NOT shown/selectable
   const slotData = {
     isOff: rawSlotData.isOff,
+    lateNight: rawSlotData.lateNight.filter((slot) => !isSlotBooked(slot, bookedSlots) && !isSlotInPast(slot, selectedDate)),
     morning: rawSlotData.morning.filter((slot) => !isSlotBooked(slot, bookedSlots) && !isSlotInPast(slot, selectedDate)),
     afternoon: rawSlotData.afternoon.filter((slot) => !isSlotBooked(slot, bookedSlots) && !isSlotInPast(slot, selectedDate)),
-    evening: rawSlotData.evening.filter((slot) => !isSlotBooked(slot, bookedSlots) && !isSlotInPast(slot, selectedDate)),
-    totalBooked: rawSlotData.morning.concat(rawSlotData.afternoon, rawSlotData.evening).filter((slot) => isSlotBooked(slot, bookedSlots)).length,
-    totalPassed: rawSlotData.morning.concat(rawSlotData.afternoon, rawSlotData.evening).filter((slot) => isSlotInPast(slot, selectedDate)).length,
+    eveningNight: rawSlotData.eveningNight.filter((slot) => !isSlotBooked(slot, bookedSlots) && !isSlotInPast(slot, selectedDate)),
+    totalBooked: allRawSlots.filter((slot) => isSlotBooked(slot, bookedSlots)).length,
+    totalPassed: allRawSlots.filter((slot) => isSlotInPast(slot, selectedDate)).length,
   };
-
-  const totalAvailableCount = slotData.morning.length + slotData.afternoon.length + slotData.evening.length;
 
   // Compute current today string for date comparison
   const now = new Date();
@@ -250,6 +236,14 @@ export default function TimeSlotPicker({
   const mm = String(now.getMonth() + 1).padStart(2, "0");
   const dd = String(now.getDate()).padStart(2, "0");
   const todayStr = `${yyyy}-${mm}-${dd}`;
+  const isTodaySelected = Boolean(selectedDate && selectedDate === todayStr);
+
+  const totalAvailableCount =
+    (isTodaySelected ? 1 : 0) +
+    slotData.lateNight.length +
+    slotData.morning.length +
+    slotData.afternoon.length +
+    slotData.eveningNight.length;
 
   const getEmptySlotMessage = () => {
     const isPastDate = Boolean(selectedDate && selectedDate < todayStr);
@@ -409,113 +403,65 @@ export default function TimeSlotPicker({
             </div>
           </div>
 
-          {/* Morning Section */}
-          {slotData.morning.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <Sun className="w-4 h-4 text-amber-500" />
-                <span>{t("booking.morning")}</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {slotData.morning.map((slot) => {
-                  const isSelected = selectedTime === slot;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      onClick={() => onTimeChange(slot)}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-start gap-2 transition-all cursor-pointer ${
-                        isSelected
-                          ? "border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/40 font-bold"
-                          : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary/5"
-                      }`}
-                    >
-                      <span
-                        className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                          isSelected ? "border-white bg-white" : "border-muted-foreground/60"
-                        }`}
-                      >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
-                      </span>
-                      <span className="truncate">{slot}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {isTodaySelected && (
+            <button
+              type="button"
+              onClick={() => onTimeChange(INSTANT_SLOT)}
+              className={`w-full py-3 px-4 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                selectedTime === INSTANT_SLOT
+                  ? "border-emerald-500 bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/40"
+                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Zap className="w-4 h-4 shrink-0" />
+                <span>Book Right Now (24×7 Instant / ASAP)</span>
+              </span>
+              <span className="text-[11px] font-semibold opacity-90">Available Now</span>
+            </button>
           )}
 
-          {/* Afternoon Section */}
-          {slotData.afternoon.length > 0 && (
-            <div className="space-y-2.5 pt-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <Sunset className="w-4 h-4 text-orange-500" />
-                <span>{t("booking.afternoon")}</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {slotData.afternoon.map((slot) => {
-                  const isSelected = selectedTime === slot;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      onClick={() => onTimeChange(slot)}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-start gap-2 transition-all cursor-pointer ${
-                        isSelected
-                          ? "border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/40 font-bold"
-                          : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary/5"
-                      }`}
-                    >
-                      <span
-                        className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                          isSelected ? "border-white bg-white" : "border-muted-foreground/60"
+          {[
+            { id: "morning", label: t("booking.morning"), icon: <Sun className="w-4 h-4 text-amber-500" />, slots: slotData.morning },
+            { id: "afternoon", label: t("booking.afternoon"), icon: <Sunset className="w-4 h-4 text-orange-500" />, slots: slotData.afternoon },
+            { id: "evening", label: "Evening & Night", icon: <Moon className="w-4 h-4 text-indigo-400" />, slots: slotData.eveningNight },
+            { id: "lateNight", label: "Late Night / Early Morning", icon: <Moon className="w-4 h-4 text-blue-400" />, slots: slotData.lateNight },
+          ]
+            .filter((group) => group.slots.length > 0)
+            .map((group) => (
+              <div key={group.id} className="space-y-2.5 pt-1">
+                <div className="flex items-center gap-2 text-xs font-bold text-foreground">
+                  {group.icon}
+                  <span>{group.label}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {group.slots.map((slot) => {
+                    const isSelected = selectedTime === slot;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => onTimeChange(slot)}
+                        className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-start gap-2 transition-all cursor-pointer ${
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/40 font-bold"
+                            : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary/5"
                         }`}
                       >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
-                      </span>
-                      <span className="truncate">{slot}</span>
-                    </button>
-                  );
-                })}
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            isSelected ? "border-white bg-white" : "border-muted-foreground/60"
+                          }`}
+                        >
+                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
+                        </span>
+                        <span className="truncate">{slot}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-
-          {/* Evening Section */}
-          {slotData.evening.length > 0 && (
-            <div className="space-y-2.5 pt-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <Moon className="w-4 h-4 text-indigo-400" />
-                <span>{t("booking.evening")}</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {slotData.evening.map((slot) => {
-                  const isSelected = selectedTime === slot;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      onClick={() => onTimeChange(slot)}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-start gap-2 transition-all cursor-pointer ${
-                        isSelected
-                          ? "border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/40 font-bold"
-                          : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary/5"
-                      }`}
-                    >
-                      <span
-                        className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                          isSelected ? "border-white bg-white" : "border-muted-foreground/60"
-                        }`}
-                      >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
-                      </span>
-                      <span className="truncate">{slot}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+            ))}
         </div>
       )}
     </div>
