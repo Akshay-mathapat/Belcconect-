@@ -82,6 +82,8 @@ android/app/src/main/assets/public/uploads/*
 # Keystores & Signing credentials
 *.jks
 *.keystore
+**/google-services.json
+android/app/google-services.json
 
 # Temporary & Archive Directories
 archive/

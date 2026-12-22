@@ -62,7 +62,7 @@ export function InstallAppButton({ className = "", isMobileOnly = false }: Insta
             onFocus={() => setTooltipVisible(true)}
             onBlur={() => setTooltipVisible(false)}
             title="Install BelConnect App"
-            aria-label="Install BelConnect App"
+            aria-label="Install App"
             data-tour="install-app-button"
             className={`group relative inline-flex items-center justify-center gap-1.5 rounded-full border border-[#1D4ED8]/60 dark:border-blue-400/60 bg-transparent text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 hover:border-[#1D4ED8] dark:hover:border-blue-400 text-xs font-bold transition-all duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 cursor-pointer min-h-[44px] h-[44px] ${
               isMobileOnly ? "px-3 py-2" : "px-3.5 py-2"
