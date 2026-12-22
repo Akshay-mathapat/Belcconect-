@@ -144,9 +144,67 @@ public class MainActivity extends BridgeActivity {
         // (Location, Microphone for WebRTC calls, and Notifications on Android 13+).
         requestRequiredLaunchPermissions();
 
+        // Ensure background call wake-ups work even when the app is closed
+        ensureBackgroundCallReadiness();
+
         // Handle incoming native call action when the app
         // was launched from the notification.
         handleCallIntent(getIntent());
+    }
+
+    private void ensureBackgroundCallReadiness() {
+        try {
+            SharedPreferences setupPrefs = getSharedPreferences("belconnect_call_setup_prefs", Context.MODE_PRIVATE);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())
+                        && !setupPrefs.getBoolean("battery_prompted", false)) {
+                    setupPrefs.edit().putBoolean("battery_prompted", true).apply();
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        new androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Allow Background Calls")
+                            .setMessage("To receive incoming calls even when BelConnect is closed, please allow BelConnect to run without battery restrictions.")
+                            .setPositiveButton("Allow", (d, w) -> {
+                                try {
+                                    Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                                    intent.setData(android.net.Uri.parse("package:" + getPackageName()));
+                                    startActivity(intent);
+                                } catch (Exception ignored) {}
+                            })
+                            .setNegativeButton("Not Now", null)
+                            .show();
+                    });
+                    return;
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null && !nm.canUseFullScreenIntent()
+                        && !setupPrefs.getBoolean("fullscreen_intent_prompted", false)) {
+                    setupPrefs.edit().putBoolean("fullscreen_intent_prompted", true).apply();
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        new androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Allow Full-Screen Call Alerts")
+                            .setMessage("Enable full-screen call alerts so incoming BelConnect calls appear even when your screen is locked or the app is closed.")
+                            .setPositiveButton("Enable", (d, w) -> {
+                                try {
+                                    Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                                    intent.setData(android.net.Uri.parse("package:" + getPackageName()));
+                                    startActivity(intent);
+                                } catch (Exception ignored) {}
+                            })
+                            .setNegativeButton("Not Now", null)
+                            .show();
+                    });
+                }
+            }
+        } catch (Exception e) {
+            Log.w("MainActivity", "ensureBackgroundCallReadiness error: " + e.getMessage());
+        }
     }
 
     private void requestRequiredLaunchPermissions() {
@@ -314,13 +372,14 @@ public class MainActivity extends BridgeActivity {
                 BelConnectCallPlugin.dismissCall(this, callId);
             }
 
-            // Start active microphone foreground service
-            // when Accept was pressed.
+            // Start active microphone foreground service and notify server immediately
+            // when Accept was pressed (so cold-start WebView boot never misses the 45s ring window).
             if ("accept".equals(action)) {
                 BelConnectCallPlugin.dismissCall(this, callId);
                 if (callId != null && !callId.isEmpty()) {
                     SharedPreferences terminalPrefs = getSharedPreferences("belconnect_call_terminal_prefs", Context.MODE_PRIVATE);
                     terminalPrefs.edit().putString("term_" + callId, "accepted").commit();
+                    CallActionReceiver.sendCallStatusUpdate(this, callId, "accept");
                 }
 
                 if (

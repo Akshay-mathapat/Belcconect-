@@ -41,6 +41,7 @@ export const CSRF_REJECT_HEADERS = {
  */
 const ALLOWLISTED_NATIVE_ROUTES: readonly RegExp[] = [
   /^\/api\/bookings\/[^/]+\/provider-location-native(\/|$)/i,
+  /^\/api\/calls\/[^/]+\/accept(\/|$)/i,
   /^\/api\/calls\/[^/]+\/end(\/|$)/i,
   /^\/api\/calls\/[^/]+\/reject(\/|$)/i
 ];
