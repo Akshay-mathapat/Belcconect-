@@ -44,16 +44,20 @@ export async function POST(
 
     let endedByRole: CallParticipantRole;
 
-if (authUser.userId === call.customerId) {
-  endedByRole = "customer";
-} else if (authUser.userId === call.providerId) {
-  endedByRole = "provider";
-} else {
-  return NextResponse.json(
-    { error: "Forbidden: User role does not match booking participants" },
-    { status: 403 }
-  );
-}
+    if (authUser.userId === call.customerId) {
+      endedByRole = "customer";
+    } else if (authUser.userId === call.providerId) {
+      endedByRole = "provider";
+    } else if (authUser.userId === call.callerId) {
+      endedByRole = "customer";
+    } else if (authUser.userId === call.receiverId) {
+      endedByRole = "provider";
+    } else {
+      return NextResponse.json(
+        { error: "Forbidden: User role does not match call participants" },
+        { status: 403 }
+      );
+    }
 
 const endedByName =
   authUser.userId === call.callerId
