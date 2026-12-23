@@ -17,11 +17,18 @@ export function InstallAppButton({ className = "", isMobileOnly = false }: Insta
   const [showGuide, setShowGuide] = useState(false);
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [isNativeApp, setIsNativeApp] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
   const { t } = useTranslation();
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
+        const ua = navigator.userAgent || "";
+        const iosDevice =
+          /iphone|ipad|ipod/i.test(ua) ||
+          (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        setIsIOS(iosDevice);
+
         const isNative =
           Capacitor.isNativePlatform() ||
           Boolean((window as any).Capacitor?.isNativePlatform?.()) ||
@@ -119,12 +126,27 @@ export function InstallAppButton({ className = "", isMobileOnly = false }: Insta
               </div>
 
               <div className="space-y-2 text-xs text-muted-foreground leading-relaxed">
-                <p>To install BelConnect as an application on your device:</p>
-                <ol className="list-decimal list-inside space-y-2 text-foreground font-medium">
-                  <li>Click your browser menu icon or address bar install button.</li>
-                  <li>Select <span className="text-blue-600 font-bold">&ldquo;Install BelConnect&rdquo;</span> or <span className="text-blue-600 font-bold">&ldquo;Add to Home Screen&rdquo;</span>.</li>
-                  <li>Confirm to launch BelConnect as a standalone app!</li>
-                </ol>
+                {isIOS ? (
+                  <>
+                    <p>To install BelConnect on your iPhone or iPad:</p>
+                    <ol className="list-decimal list-inside space-y-2 text-foreground font-medium">
+                      <li>Open BelConnect in <span className="text-blue-600 font-bold">Safari</span>.</li>
+                      <li>Tap <span className="text-blue-600 font-bold">Share</span> (the square with an upward arrow).</li>
+                      <li>Tap <span className="text-blue-600 font-bold">Add to Home Screen</span>.</li>
+                      <li>Tap <span className="text-blue-600 font-bold">Add</span>.</li>
+                      <li>Open BelConnect from its new icon.</li>
+                    </ol>
+                  </>
+                ) : (
+                  <>
+                    <p>To install BelConnect as an application on your device:</p>
+                    <ol className="list-decimal list-inside space-y-2 text-foreground font-medium">
+                      <li>Click your browser menu icon or address bar install button.</li>
+                      <li>Select <span className="text-blue-600 font-bold">&ldquo;Install BelConnect&rdquo;</span> or <span className="text-blue-600 font-bold">&ldquo;Add to Home Screen&rdquo;</span>.</li>
+                      <li>Confirm to launch BelConnect as a standalone app!</li>
+                    </ol>
+                  </>
+                )}
               </div>
 
               <button

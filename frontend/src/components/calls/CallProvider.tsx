@@ -690,21 +690,29 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
               }
             } else {
               console.warn("[CALL] Failed to auto-accept call from Web Push:", data.error);
-               acceptInProgressRef.current = false;
+              acceptInProgressRef.current = false;
               callAudioManager.stopAll();
               setCallState("IDLE");
               setActiveCall(null);
               setLivekitCredentials(null);
+              showCallEndedNotice("This call has expired or is no longer active.");
             }
             return;
           } else {
             console.log(`[CALL] Handling Web Push notification click for call: ${webCallId}`);
             const res = await fetch(`/api/calls/${webCallId}`, { headers: getHeaders() });
             const data = await res.json();
-            if (res.ok && data.call && (data.call.status === "INITIATED" || data.call.status === "RINGING")) {
+            if (
+              res.ok &&
+              data.call &&
+              data.call.receiverId === currentUserIdRef.current &&
+              (data.call.status === "INITIATED" || data.call.status === "RINGING")
+            ) {
               setActiveCall(data.call);
               setCallState("INCOMING");
               callAudioManager.playIncoming(data.call.id);
+            } else if (res.ok && data.call) {
+              showCallEndedNotice("This call has expired or was missed.");
             }
             return;
           }

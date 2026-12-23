@@ -98,3 +98,98 @@ export async function registerAndSubscribeUser(userId: string): Promise<boolean>
     return false;
   }
 }
+
+export interface WebPushStatus {
+  supported: boolean;
+  isIOS: boolean;
+  isStandalone: boolean;
+  permission: NotificationPermission | "unsupported";
+  subscribed: boolean;
+  endpoint: string | null;
+}
+
+export async function getWebPushStatus(): Promise<WebPushStatus> {
+  if (typeof window === "undefined") {
+    return {
+      supported: false,
+      isIOS: false,
+      isStandalone: false,
+      permission: "unsupported",
+      subscribed: false,
+      endpoint: null
+    };
+  }
+
+  const ua = navigator.userAgent || "";
+  const isIOS =
+    /iphone|ipad|ipod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (window.navigator as any).standalone === true;
+
+  const supported =
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window;
+
+  if (!supported) {
+    return {
+      supported: false,
+      isIOS,
+      isStandalone,
+      permission: "unsupported",
+      subscribed: false,
+      endpoint: null
+    };
+  }
+
+  try {
+    const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    const sub = await registration.pushManager.getSubscription();
+    return {
+      supported: true,
+      isIOS,
+      isStandalone,
+      permission: Notification.permission,
+      subscribed: Boolean(sub),
+      endpoint: sub?.endpoint || null
+    };
+  } catch {
+    return {
+      supported: true,
+      isIOS,
+      isStandalone,
+      permission: Notification.permission,
+      subscribed: false,
+      endpoint: null
+    };
+  }
+}
+
+export async function unsubscribeWebPush(): Promise<boolean> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return false;
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    const sub = await registration?.pushManager?.getSubscription();
+    const endpoint = sub?.endpoint;
+
+    if (sub) {
+      await sub.unsubscribe().catch(() => false);
+    }
+
+    if (endpoint) {
+      await authFetch("/api/push/subscribe", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint })
+      }).catch(() => null);
+    }
+
+    return true;
+  } catch (err) {
+    console.warn("[WebPush] Unsubscribe error:", err);
+    return false;
+  }
+}

@@ -129,12 +129,12 @@ export async function POST(request: Request) {
 
       const enquiryLabel = serviceName ? `${serviceName} Enquiry` : "Service Enquiry";
       sendPushToUser(receiverId, {
-        title: "Incoming Enquiry Call 📞",
-        body: `A customer is calling to enquire about ${serviceName || "your service"}`,
+        title: "Incoming BelConnect Call",
+        body: "Tap to open BelConnect and answer or decline.",
         data: {
           type: "call:incoming",
           callId: ringingCallRecord.id,
-          url: `/?activeCall=true&callId=${ringingCallRecord.id}`
+          url: `/?activeCall=true&callId=${encodeURIComponent(ringingCallRecord.id)}`
         }
       }).catch(() => {});
 
@@ -266,13 +266,12 @@ export async function POST(request: Request) {
     // 8b. Trigger Web Push & Native Android Push Wake-Up to receiver (non-blocking)
     const callerName = isProvider ? (booking.provider_name || "Service Partner") : "Customer";
     sendPushToUser(receiverId, {
-      title: "Incoming Voice Call 📞",
-      body: `Incoming call from ${callerName} for ${booking.service_name || "BelConnect Service"}`,
+      title: "Incoming BelConnect Call",
+      body: "Tap to open BelConnect and answer or decline.",
       data: {
         type: "call:incoming",
         callId: ringingCallRecord.id,
-        bookingId,
-        url: `/?activeCall=true&callId=${ringingCallRecord.id}`
+        url: `/?activeCall=true&callId=${encodeURIComponent(ringingCallRecord.id)}`
       }
     }).catch((err: any) => console.error("[Call API] Web Push dispatch error:", err));
     sendCallPushWakeUp(receiverId, {

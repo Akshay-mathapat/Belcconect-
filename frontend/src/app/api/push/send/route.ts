@@ -14,6 +14,20 @@ function timingSafeMatch(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+const sendRateMap = new Map<string, number[]>();
+
+function isSendRateLimited(key: string, maxRequests = 60, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const timestamps = (sendRateMap.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (timestamps.length >= maxRequests) {
+    sendRateMap.set(key, timestamps);
+    return true;
+  }
+  timestamps.push(now);
+  sendRateMap.set(key, timestamps);
+  return false;
+}
+
 export async function POST(req: Request) {
   try {
     const rawSignalingSecret = process.env.SIGNALING_INTERNAL_SECRET;
@@ -49,19 +63,27 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Valid userId is required (max 128 chars)" }, { status: 400 });
     }
 
+    if (isSendRateLimited(`send:${userId.trim()}`)) {
+      return NextResponse.json({ error: "Too many notification dispatches" }, { status: 429 });
+    }
+
     if (!title || typeof title !== "string" || title.trim().length === 0 || title.length > 256) {
       return NextResponse.json({ error: "Valid title is required (max 256 chars)" }, { status: 400 });
     }
 
     const sanitizedBody = typeof pushBody === "string" ? pushBody.slice(0, 2048) : "";
     const sanitizedIcon = typeof icon === "string" && icon.length <= 512 ? icon : "/BelConnectLogo.png";
+    const safeData = (data && typeof data === "object") ? { ...data } : {};
+    if (typeof safeData.url === "string" && (!safeData.url.startsWith("/") || safeData.url.startsWith("//"))) {
+      safeData.url = "/";
+    }
 
     // Trigger push notification non-blockingly
     sendPushToUser(userId.trim(), {
       title: title.trim(),
       body: sanitizedBody,
       icon: sanitizedIcon,
-      data: (data && typeof data === "object") ? data : {}
+      data: safeData
     }).catch((err) => {
       console.error("[Push Dispatch Error]:", err);
     });

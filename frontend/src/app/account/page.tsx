@@ -37,6 +37,7 @@ import ChatButton from "@/components/chat/ChatButton";
 import TimeSlotPicker from "@/components/booking/TimeSlotPicker";
 import LocationPicker, { ConfirmedLocationData } from "@/components/location/LocationPicker";
 import PermissionSetupChecklist from "@/components/settings/PermissionSetupChecklist";
+import WebPushSettingsCard from "@/components/settings/WebPushSettingsCard";
 import { useOnboardingTour } from "@/components/onboarding/OnboardingContext";
 
 function getBookingTimestamp(booking: { date: string; time?: string }) {
@@ -1055,6 +1056,7 @@ export default function AccountPage() {
                         </button>
                       </div>
 
+                      <WebPushSettingsCard />
                       <PermissionSetupChecklist role="customer" />
 
                       {/* Danger Zone: Delete Account */}

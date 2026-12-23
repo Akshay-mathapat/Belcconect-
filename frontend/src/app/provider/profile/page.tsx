@@ -24,6 +24,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useProviderStore } from "@/store/useProviderStore";
 import PermissionSetupChecklist from "@/components/settings/PermissionSetupChecklist";
+import WebPushSettingsCard from "@/components/settings/WebPushSettingsCard";
 import { useAuthStore, getStoredAuthToken } from "@/store/useAuthStore";
 import { useTranslation } from "@/lib/i18n";
 import { authFetch } from "@/lib/authFetch";
@@ -543,6 +544,7 @@ export default function ProviderProfilePage() {
             </div>
 
 
+            <WebPushSettingsCard />
             <PermissionSetupChecklist role="provider" />
 
             {/* Danger Zone: Account Deletion */}

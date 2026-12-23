@@ -1,5 +1,5 @@
 {
-  "name": "BelConnect - Home Services & Jobs in Belagavi",
+  "name": "BelConnect",
   "short_name": "BelConnect",
   "description": "Book verified local home services and explore jobs in Belagavi, Karnataka.",
   "start_url": "/",
@@ -10,12 +10,6 @@
   "theme_color": "#2563EB",
   "categories": ["business", "utilities", "lifestyle"],
   "icons": [
-    {
-      "src": "/belconnect.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
     {
       "src": "/icons/icon-192x192.png",
       "sizes": "192x192",
