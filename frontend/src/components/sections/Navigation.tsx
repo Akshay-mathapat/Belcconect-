@@ -1046,11 +1046,11 @@ export default function Navigation() {
 
                         type="button"
 
-                        onClick={() => {
-
-                          logout();
+                        onClick={async () => {
 
                           setUserMenuOpen(false);
+
+                          await logout();
 
                           router.push("/");
 
@@ -1618,11 +1618,11 @@ export default function Navigation() {
 
                       type="button"
 
-                      onClick={() => {
-
-                        logout();
+                      onClick={async () => {
 
                         setMobileOpen(false);
+
+                        await logout();
 
                         router.push("/");
 

@@ -1044,8 +1044,8 @@ export default function AccountPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            logout();
+                          onClick={async () => {
+                            await logout();
                             router.push("/");
                             router.refresh();
                           }}

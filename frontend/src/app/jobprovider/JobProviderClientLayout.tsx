@@ -369,9 +369,9 @@ export default function JobProviderLayout({ children }: { children: React.ReactN
 
                       <button
                         type="button"
-                        onClick={() => {
-                          logout();
+                        onClick={async () => {
                           setUserMenuOpen(false);
+                          await logout();
                           router.push("/");
                         }}
                         className="flex w-full items-center gap-2 px-3 py-2 rounded-xl text-rose-500 hover:bg-rose-500/10 font-bold transition-colors cursor-pointer"
@@ -437,9 +437,9 @@ export default function JobProviderLayout({ children }: { children: React.ReactN
               <div className="pt-2 mt-2 border-t border-border/40">
                 <button
                   type="button"
-                  onClick={() => {
-                    logout();
+                  onClick={async () => {
                     setSidebarOpen(false);
+                    await logout();
                     router.push("/");
                   }}
                   className="w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 hover:bg-rose-500/10 transition-all cursor-pointer"
@@ -471,9 +471,9 @@ export default function JobProviderLayout({ children }: { children: React.ReactN
               {/* Quick Logout button on profile footer */}
               <button
                 type="button"
-                onClick={() => {
-                  logout();
+                onClick={async () => {
                   setSidebarOpen(false);
+                  await logout();
                   router.push("/");
                 }}
                 title={t("common.signOut") !== "common.signOut" ? t("common.signOut") : "Sign Out"}

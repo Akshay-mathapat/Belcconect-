@@ -476,7 +476,7 @@ export default function ProviderLayout({
             )}
           </div>
 
-          {/* Mobile Quick Guide + hamburger */}
+          {/* Mobile Quick Guide + Sign Out + hamburger */}
           <div className="flex items-center gap-2 lg:hidden ml-auto">
             <button
               type="button"
@@ -487,6 +487,22 @@ export default function ProviderLayout({
               <HelpCircle className="h-3.5 w-3.5" />
               <span>Quick Guide</span>
             </button>
+            {(currentUser || profile.name) && (
+              <button
+                type="button"
+                onClick={async () => {
+                  isSigningOutRef.current = true;
+                  await logout();
+                  router.replace("/");
+                }}
+                className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold text-rose-500 bg-rose-500/10 border border-rose-500/25 hover:bg-rose-500/20 transition-colors cursor-pointer"
+                aria-label={t("common.signOut")}
+                title={t("common.signOut")}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t("common.signOut")}</span>
+              </button>
+            )}
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               className="flex h-10 w-10 items-center justify-center rounded-full text-foreground hover:bg-muted transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"

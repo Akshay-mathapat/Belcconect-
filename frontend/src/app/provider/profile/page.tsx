@@ -19,7 +19,8 @@ import {
   Eye,
   ExternalLink,
   Trash2,
-  AlertCircle
+  AlertCircle,
+  LogOut
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useProviderStore } from "@/store/useProviderStore";
@@ -546,6 +547,30 @@ export default function ProviderProfilePage() {
 
             <WebPushSettingsCard />
             <PermissionSetupChecklist role="provider" />
+
+            {/* Account Session: Sign Out */}
+            <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <h4 className="font-bold text-rose-600 dark:text-rose-400 text-sm flex items-center gap-2">
+                  <LogOut className="h-4 w-4" />
+                  <span>{t("account.accountSession")}</span>
+                </h4>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {t("account.signOutDesc")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  router.replace("/");
+                }}
+                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>{t("common.signOut")}</span>
+              </button>
+            </div>
 
             {/* Danger Zone: Account Deletion */}
             <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

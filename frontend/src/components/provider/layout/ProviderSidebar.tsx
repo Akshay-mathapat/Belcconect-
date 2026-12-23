@@ -17,7 +17,8 @@ import {
   Plus,
   HelpCircle,
   Search,
-  ShoppingBag
+  ShoppingBag,
+  LogOut
 } from "lucide-react";
 import { useEffect } from "react";
 import { useProviderStore } from "@/store/useProviderStore";
@@ -214,7 +215,7 @@ export function ProviderSidebar({ collapsed = false, setCollapsed, mobileOpen = 
         )}
 
         {/* Provider Profile Summary Footer */}
-        <div className="p-3 border-t border-border/50 bg-muted/20" id="tour-provider-kyc">
+        <div className="p-3 border-t border-border/50 bg-muted/20 space-y-2.5" id="tour-provider-kyc">
           <Link href="/provider/kyc" className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center border border-blue-600/30 shrink-0">
               {profile.name ? profile.name.trim().charAt(0).toUpperCase() : "P"}
@@ -229,6 +230,17 @@ export function ProviderSidebar({ collapsed = false, setCollapsed, mobileOpen = 
               </span>
             </div>
           </Link>
+          <button
+            type="button"
+            onClick={async () => {
+              await useAuthStore.getState().logout();
+              window.location.assign("/");
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-500 bg-rose-500/10 hover:bg-rose-500/20 transition-colors cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t("common.signOut")}</span>
+          </button>
         </div>
       </aside>
 

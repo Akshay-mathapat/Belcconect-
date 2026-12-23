@@ -121,10 +121,12 @@ interface AuthState {
   dismissTour: () => void;
   restartTour: () => void;
 
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const INITIAL_USERS: AuthUser[] = [];
+let sessionEpoch = 0;
+let activeCheckSessionController: AbortController | null = null;
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -135,6 +137,8 @@ export const useAuthStore = create<AuthState>()(
       sessionChecked: false,
 
       setAuthUser: (user: AuthUser) => {
+        sessionEpoch += 1;
+        try { activeCheckSessionController?.abort(); } catch {}
         if (typeof window !== "undefined") {
           if (user.token) {
             localStorage.setItem("auth_token", user.token);
@@ -170,6 +174,8 @@ export const useAuthStore = create<AuthState>()(
           });
           const data = await res.json();
           if (res.ok && data.success) {
+            sessionEpoch += 1;
+            try { activeCheckSessionController?.abort(); } catch {}
             const user: AuthUser = { bookings: [], isFirstLogin: true, ...data.user, token: data.token || data.sessionToken };
             if (typeof window !== "undefined") {
               if (data.token) {
@@ -220,6 +226,8 @@ export const useAuthStore = create<AuthState>()(
           }
 
           if (res.ok && data.success) {
+            sessionEpoch += 1;
+            try { activeCheckSessionController?.abort(); } catch {}
             const user: AuthUser = {
               bookings: [],
               addresses: [],
@@ -557,8 +565,11 @@ export const useAuthStore = create<AuthState>()(
       },
 
       checkSession: async () => {
+        const requestEpoch = sessionEpoch;
         set({ isCheckingSession: true });
+        try { activeCheckSessionController?.abort(); } catch {}
         const controller = new AbortController();
+        activeCheckSessionController = controller;
         const timeoutId = setTimeout(() => {
           controller.abort();
         }, 8000);
@@ -572,8 +583,14 @@ export const useAuthStore = create<AuthState>()(
               "Cache-Control": "no-cache",
             }
           });
+          if (requestEpoch !== sessionEpoch) {
+            return get().currentUser;
+          }
           if (res.ok) {
             const data = await res.json();
+            if (requestEpoch !== sessionEpoch) {
+              return get().currentUser;
+            }
             if (data.success && data.user) {
               const currentToken = get().currentUser?.token || getStoredAuthToken() || undefined;
               const user: AuthUser = {
@@ -595,6 +612,9 @@ export const useAuthStore = create<AuthState>()(
             return get().currentUser;
           }
         } catch (e: unknown) {
+          if (requestEpoch !== sessionEpoch) {
+            return get().currentUser;
+          }
           // Network error or timeout abort: do NOT log user out
           const isAbort = e instanceof Error && e.name === "AbortError";
           if (isAbort) {
@@ -605,44 +625,44 @@ export const useAuthStore = create<AuthState>()(
           return get().currentUser;
         } finally {
           clearTimeout(timeoutId);
+          if (activeCheckSessionController === controller) {
+            activeCheckSessionController = null;
+          }
           set({ isCheckingSession: false, sessionChecked: true });
         }
         return null;
       },
 
-      logout: () => {
-        // Revoke server session cookie
-        if (typeof window !== "undefined") {
-          fetch("/api/auth/logout", {
-            method: "POST",
-            credentials: "include"
-          }).catch(() => {});
-        }
+      logout: async () => {
+        sessionEpoch += 1;
+        try { activeCheckSessionController?.abort(); } catch {}
+        activeCheckSessionController = null;
 
         const currentToken = getStoredAuthToken();
         const currentUid = getStoredUserId();
-
-        if (typeof window !== "undefined") {
-          detachPushSubscriptionOnLogout(currentToken).catch(() => {});
-        }
 
         try {
           if (typeof window !== "undefined") {
             sessionStorage.setItem("belconnect_guest_mode_v1", "1");
             localStorage.removeItem("belconnect-provider-storage-v2");
             localStorage.removeItem("auth_token");
+            localStorage.removeItem("belconnect_auth_token");
             localStorage.removeItem("cityconnect_token");
             localStorage.removeItem("cityconnect_auth_token");
             localStorage.removeItem("cityconnect_user_id");
             localStorage.removeItem("user_id");
+            document.cookie = "auth_token=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT";
+            document.cookie = "cityconnect_token=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT";
             try {
               disconnectChatSocket();
             } catch {}
           }
         } catch {}
 
-        // Unregister device push token and clear native bridge credentials
+        set({ currentUser: null, isCheckingSession: false, sessionChecked: true });
+
         if (typeof window !== "undefined") {
+          detachPushSubscriptionOnLogout(currentToken).catch(() => {});
           try {
             nativeCallBridge.setAuthCredentials("", "").catch(() => {});
             if (currentToken && nativeCallBridge.isNative()) {
@@ -659,9 +679,21 @@ export const useAuthStore = create<AuthState>()(
               }).catch(() => {});
             }
           } catch {}
-        }
 
-        set({ currentUser: null, sessionChecked: true });
+          // Await server session revocation before callers redirect/reload
+          const logoutController = new AbortController();
+          const logoutTimeout = setTimeout(() => logoutController.abort(), 4000);
+          try {
+            await fetch("/api/auth/logout", {
+              method: "POST",
+              credentials: "include",
+              signal: logoutController.signal
+            });
+          } catch {
+          } finally {
+            clearTimeout(logoutTimeout);
+          }
+        }
       }
     }),
     {
