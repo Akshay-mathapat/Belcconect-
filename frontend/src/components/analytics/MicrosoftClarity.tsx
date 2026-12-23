@@ -30,7 +30,11 @@ export default function MicrosoftClarity() {
 
     if (window.__belconnectClarityInitialized && (!isApprovedRoute || consent !== "granted" || !configEnabled)) {
       stopClaritySession();
-      window.location.replace(window.location.href);
+      const targetUrl =
+        window.location.pathname === pathname
+          ? window.location.href
+          : `${pathname}${window.location.search}`;
+      window.location.replace(targetUrl);
       return;
     }
   }, [configEnabled, consent, hasLoadedConsent, isApprovedRoute, pathname]);
