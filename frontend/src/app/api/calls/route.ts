@@ -206,15 +206,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Receiver not found for this booking" }, { status: 400 });
     }
 
-    // 5. Verify Booking Status: Allow calls during any active engagement stage
-    const statusNorm = (booking.status || "").toLowerCase();
-    const disallowedStatuses = ["rejected", "cancelled", "expired", "providernoshow", "customernoshow"];
-    if (statusNorm && disallowedStatuses.includes(statusNorm)) {
-      return NextResponse.json(
-        { error: `Calling unavailable: Booking is ${booking.status}` },
-        { status: 400 }
-      );
-    }
+    // 5. Allow calls between booking participants at any time regardless of booking status.
 
     // 6. Parallel Execution: Receiver Busy Check & Existing Call Session Lookup
     const [isReceiverBusy, existingCall] = await Promise.all([

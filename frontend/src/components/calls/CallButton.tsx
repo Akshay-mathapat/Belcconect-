@@ -36,16 +36,7 @@ export default function CallButton({
   const { requireAuth, authDialogProps } = useRequireAuth();
   const [loading, setLoading] = useState(false);
 
-  const INACTIVE_STATUSES = [
-    "rejected",
-    "cancelled",
-    "declined",
-    "expired",
-    "customernoshow",
-    "providernoshow",
-    "completed"
-  ];
-  const isInactive = INACTIVE_STATUSES.includes((bookingStatus || "").toLowerCase());
+  const isInactive = false;
   const statusLabel = (bookingStatus ? t(`account.statuses.${bookingStatus}`) : "") || bookingStatus || "closed";
 
   const displayTitle = title
