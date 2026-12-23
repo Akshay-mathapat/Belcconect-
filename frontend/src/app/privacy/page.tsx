@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Footer from "@/components/sections/Footer";
+import AnalyticsConsentControls from "@/components/analytics/AnalyticsConsentControls";
 import { SITE_NAME } from "@/constants/site";
 
 export default function PrivacyPage() {
@@ -55,9 +56,12 @@ export default function PrivacyPage() {
             <section>
               <h2 className="text-xl font-bold text-foreground">4. Analytics & Tracking Policy</h2>
               <p className="text-sm text-muted-foreground leading-relaxed mt-2">
-                {SITE_NAME} prioritizes user privacy. <strong>We do not utilize third-party analytics trackers, advertising pixels, or behavioral profiling tools</strong> (such as Google Analytics or Facebook Pixel). 
-                Essential system logs are maintained solely for platform stability, rate limiting, and security compliance.
+                {SITE_NAME} prioritizes user privacy and never uses third-party advertising pixels. With your explicit opt-in consent, we use <strong>Microsoft Clarity</strong> strictly on reviewed public pages (such as the homepage, about, services, blog, careers, and help pages) to analyze aggregated navigation behaviour, heatmaps, and usability issues.
               </p>
+              <p className="text-sm text-muted-foreground leading-relaxed mt-2">
+                All authentication, account, booking, provider dashboard, admin, eKYC, and feedback pages are completely excluded from recording. Sensitive inputs and user details are strictly masked, and passwords, OTPs, mobile numbers, addresses, identity documents, and session tokens are never transmitted. You may accept, decline, or withdraw analytics consent at any time below.
+              </p>
+              <AnalyticsConsentControls />
             </section>
 
             <section>

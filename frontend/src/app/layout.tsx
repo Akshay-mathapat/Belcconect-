@@ -93,6 +93,9 @@ export const metadata: Metadata = {
 
 import { AppTour } from "@/components/onboarding/AppTour";
 import { OnboardingProvider } from "@/components/onboarding/OnboardingContext";
+import { AnalyticsConsentProvider } from "@/components/analytics/AnalyticsConsentContext";
+import MicrosoftClarity from "@/components/analytics/MicrosoftClarity";
+import AnalyticsConsentBanner from "@/components/analytics/AnalyticsConsentBanner";
 
 export default function RootLayout({
   children,
@@ -108,13 +111,17 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans" suppressHydrationWarning>
         <I18nProvider>
           <ThemeProvider>
-            <OnboardingProvider>
-              <CallProvider>
-                <Navigation />
-                <AppTour />
-                {children}
-              </CallProvider>
-            </OnboardingProvider>
+            <AnalyticsConsentProvider>
+              <OnboardingProvider>
+                <CallProvider>
+                  <MicrosoftClarity />
+                  <Navigation />
+                  <AppTour />
+                  {children}
+                  <AnalyticsConsentBanner />
+                </CallProvider>
+              </OnboardingProvider>
+            </AnalyticsConsentProvider>
           </ThemeProvider>
         </I18nProvider>
       </body>

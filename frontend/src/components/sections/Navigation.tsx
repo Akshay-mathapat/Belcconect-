@@ -933,7 +933,7 @@ export default function Navigation() {
 
                   </div>
 
-                  <span className="text-xs font-bold text-foreground hidden xl:block max-w-[110px] truncate">
+                  <span data-clarity-mask="true" className="text-xs font-bold text-foreground hidden xl:block max-w-[110px] truncate">
 
                     {currentUser.name}
 
@@ -961,7 +961,7 @@ export default function Navigation() {
 
                     >
 
-                      <div className="px-3 py-2 border-b border-border/60">
+                      <div data-clarity-mask="true" className="px-3 py-2 border-b border-border/60">
 
                         <p className="font-bold text-foreground truncate">{currentUser.name}</p>
 
@@ -1523,7 +1523,7 @@ export default function Navigation() {
 
                       </div>
 
-                      <div className="overflow-hidden">
+                      <div data-clarity-mask="true" className="overflow-hidden">
 
                         <p className="text-sm font-bold text-foreground truncate">{currentUser.name}</p>
 
