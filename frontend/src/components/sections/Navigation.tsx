@@ -288,6 +288,29 @@ export default function Navigation() {
 
   const { currentUser, logout, restartTour, checkSession, isCheckingSession } = useAuthStore();
 
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("belconnect_analytics_consent") !== null) {
+        window.localStorage.removeItem("belconnect_analytics_consent");
+      }
+      const cookieStr = document.cookie || "";
+      const legacyNames = ["_clck", "_clsk", "CLID", "ANONCHK", "MR", "MUID", "SM"];
+      const hasLegacyCookie = legacyNames.some((n) => cookieStr.includes(`${n}=`));
+      if (hasLegacyCookie) {
+        const hostname = window.location.hostname;
+        const parts = hostname.split(".");
+        const domains = ["", hostname];
+        if (parts.length >= 2) domains.push(`.${parts.slice(-2).join(".")}`);
+        for (const name of legacyNames) {
+          for (const d of domains) {
+            const domainAttr = d ? `; domain=${d}` : "";
+            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domainAttr}; SameSite=Lax`;
+          }
+        }
+      }
+    } catch {}
+  }, []);
+
   const { replayTour } = useOnboardingTour();
 
   const { theme, setTheme } = useTheme();
@@ -933,7 +956,7 @@ export default function Navigation() {
 
                   </div>
 
-                  <span data-clarity-mask="true" className="text-xs font-bold text-foreground hidden xl:block max-w-[110px] truncate">
+                  <span className="text-xs font-bold text-foreground hidden xl:block max-w-[110px] truncate">
 
                     {currentUser.name}
 
@@ -961,7 +984,7 @@ export default function Navigation() {
 
                     >
 
-                      <div data-clarity-mask="true" className="px-3 py-2 border-b border-border/60">
+                      <div className="px-3 py-2 border-b border-border/60">
 
                         <p className="font-bold text-foreground truncate">{currentUser.name}</p>
 
@@ -1523,7 +1546,7 @@ export default function Navigation() {
 
                       </div>
 
-                      <div data-clarity-mask="true" className="overflow-hidden">
+                      <div className="overflow-hidden">
 
                         <p className="text-sm font-bold text-foreground truncate">{currentUser.name}</p>
 

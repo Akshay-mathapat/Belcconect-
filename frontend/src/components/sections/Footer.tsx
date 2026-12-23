@@ -116,10 +116,6 @@ export default function Footer() {
               <MapPin className="h-3 w-3" />
               {t("footer.madeIn")}
             </span>
-            <span className="hidden sm:inline">·</span>
-            <Link href="/privacy" className="hover:text-foreground underline transition-colors">
-              Analytics Preferences
-            </Link>
           </div>
 
           <div className="flex items-center gap-3">
