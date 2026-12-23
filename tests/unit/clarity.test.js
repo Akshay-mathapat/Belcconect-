@@ -46,6 +46,7 @@ test("CSP and Privacy Policy are updated for Microsoft Clarity", () => {
   const csp = fs.readFileSync(nextConfigPath, "utf8");
   assert.ok(csp.includes("https://www.clarity.ms"), "Missing clarity.ms in CSP");
   assert.ok(csp.includes("https://*.clarity.ms"), "Missing *.clarity.ms in CSP");
+  assert.ok(csp.includes("https://c.bing.com"), "Missing c.bing.com in CSP for c.gif redirect");
 
   const privacy = fs.readFileSync(privacyPagePath, "utf8");
   assert.ok(privacy.includes("Microsoft Clarity"), "Privacy policy should disclose Microsoft Clarity");
