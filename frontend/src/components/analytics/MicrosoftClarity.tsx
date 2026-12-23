@@ -30,12 +30,17 @@ export default function MicrosoftClarity() {
 
     if (window.__belconnectClarityInitialized && (!isApprovedRoute || consent !== "granted" || !configEnabled)) {
       stopClaritySession();
-      const targetUrl =
-        window.location.pathname === pathname
-          ? window.location.href
-          : `${pathname}${window.location.search}`;
-      window.location.replace(targetUrl);
-      return;
+      if (window.location.pathname === pathname) {
+        window.location.replace(window.location.href);
+        return;
+      }
+      // Wait briefly for Next.js history.pushState to commit the full URL (including query params)
+      const timer = window.setTimeout(() => {
+        if (!isApprovedClarityRoute(window.location.pathname)) {
+          window.location.replace(window.location.href);
+        }
+      }, 150);
+      return () => window.clearTimeout(timer);
     }
   }, [configEnabled, consent, hasLoadedConsent, isApprovedRoute, pathname]);
 
