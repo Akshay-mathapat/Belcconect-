@@ -36,6 +36,7 @@ import CallButton from "@/components/calls/CallButton";
 import ChatButton from "@/components/chat/ChatButton";
 import TimeSlotPicker from "@/components/booking/TimeSlotPicker";
 import LocationPicker, { ConfirmedLocationData } from "@/components/location/LocationPicker";
+import PermissionSetupChecklist from "@/components/settings/PermissionSetupChecklist";
 import { useOnboardingTour } from "@/components/onboarding/OnboardingContext";
 
 function getBookingTimestamp(booking: { date: string; time?: string }) {
@@ -1053,6 +1054,8 @@ export default function AccountPage() {
                           {t("common.signOut")}
                         </button>
                       </div>
+
+                      <PermissionSetupChecklist role="customer" />
 
                       {/* Danger Zone: Delete Account */}
                       <div className="mt-4 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

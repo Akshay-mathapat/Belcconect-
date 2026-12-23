@@ -1,21 +1,29 @@
 package com.cityconnect.app;
 
+import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.Person;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -752,6 +760,167 @@ public void getDevicePushToken(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("shown", true);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getPermissionHealth(PluginCall call) {
+        Context ctx = getContext();
+        String pkg = ctx.getPackageName();
+
+        boolean fineLoc = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean coarseLoc = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean locationGranted = fineLoc || coarseLoc;
+
+        boolean backgroundLocationGranted = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            backgroundLocationGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+
+        boolean gpsEnabled = false;
+        try {
+            LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+            if (lm != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    gpsEnabled = lm.isLocationEnabled();
+                } else {
+                    gpsEnabled = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                            || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        boolean microphoneGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+
+        boolean notificationsGranted = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationsGranted = notificationsGranted && (
+                    ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                            == PackageManager.PERMISSION_GRANTED
+            );
+        }
+
+        boolean requiresFullScreenSetting = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE;
+        boolean fullScreenIntentGranted = true;
+        if (requiresFullScreenSetting) {
+            try {
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    fullScreenIntentGranted = nm.canUseFullScreenIntent();
+                }
+            } catch (Exception ignored) {}
+        }
+
+        boolean batteryUnrestricted = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    batteryUnrestricted = pm.isIgnoringBatteryOptimizations(pkg);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("locationGranted", locationGranted);
+        ret.put("gpsEnabled", gpsEnabled);
+        ret.put("backgroundLocationGranted", backgroundLocationGranted);
+        ret.put("microphoneGranted", microphoneGranted);
+        ret.put("notificationsGranted", notificationsGranted);
+        ret.put("fullScreenIntentGranted", fullScreenIntentGranted);
+        ret.put("requiresFullScreenSetting", requiresFullScreenSetting);
+        ret.put("batteryUnrestricted", batteryUnrestricted);
+        ret.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER.toLowerCase() : "");
+        ret.put("brand", Build.BRAND != null ? Build.BRAND.toLowerCase() : "");
+        ret.put("sdkInt", Build.VERSION.SDK_INT);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openPermissionSetting(PluginCall call) {
+        String type = call.getString("type", "app_info");
+        Context ctx = getContext();
+        String pkg = ctx.getPackageName();
+        boolean opened = false;
+
+        try {
+            if ("location_source".equals(type)) {
+                opened = startSafeIntent(ctx, new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+            } else if ("notifications".equals(type)) {
+                Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, pkg);
+                opened = startSafeIntent(ctx, intent);
+            } else if ("full_screen_intent".equals(type)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                    intent.setData(Uri.fromParts("package", pkg, null));
+                    opened = startSafeIntent(ctx, intent);
+                }
+                if (!opened) {
+                    Intent fallback = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    fallback.putExtra(Settings.EXTRA_APP_PACKAGE, pkg);
+                    opened = startSafeIntent(ctx, fallback);
+                }
+            } else if ("battery".equals(type)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    intent.setData(Uri.fromParts("package", pkg, null));
+                    opened = startSafeIntent(ctx, intent);
+                }
+                if (!opened) {
+                    opened = startSafeIntent(ctx, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                }
+            } else if ("autostart".equals(type)) {
+                opened = tryOpenOemAutostart(ctx);
+            }
+
+            if (!opened) {
+                Intent appDetails = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                appDetails.setData(Uri.fromParts("package", pkg, null));
+                opened = startSafeIntent(ctx, appDetails);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "openPermissionSetting error for type=" + type + ": " + e.getMessage());
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
+    }
+
+    private boolean startSafeIntent(Context ctx, Intent intent) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (intent.resolveActivity(ctx.getPackageManager()) != null) {
+                ctx.startActivity(intent);
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private boolean tryOpenOemAutostart(Context ctx) {
+        Intent[] oemIntents = new Intent[] {
+            new Intent().setComponent(new ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+            new Intent().setComponent(new ComponentName("com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity")),
+            new Intent().setComponent(new ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+            new Intent().setComponent(new ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
+            new Intent().setComponent(new ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")),
+            new Intent().setComponent(new ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")),
+            new Intent().setComponent(new ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")),
+            new Intent().setComponent(new ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+            new Intent().setComponent(new ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"))
+        };
+
+        for (Intent intent : oemIntents) {
+            if (startSafeIntent(ctx, intent)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
 

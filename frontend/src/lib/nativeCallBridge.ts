@@ -8,6 +8,31 @@ export interface PendingCallAction {
   bookingId: string | null;
 }
 
+export interface PermissionHealth {
+  locationGranted: boolean;
+  gpsEnabled: boolean;
+  backgroundLocationGranted: boolean;
+  microphoneGranted: boolean;
+  notificationsGranted: boolean;
+  fullScreenIntentGranted: boolean;
+  requiresFullScreenSetting: boolean;
+  batteryUnrestricted: boolean;
+  manufacturer: string;
+  brand: string;
+  sdkInt: number;
+}
+
+export type PermissionSettingType =
+  | "location"
+  | "location_source"
+  | "background_location"
+  | "microphone"
+  | "notifications"
+  | "full_screen_intent"
+  | "battery"
+  | "autostart"
+  | "app_info";
+
 interface BelConnectCallPluginInterface {
   getPendingCallAction(): Promise<PendingCallAction>;
   clearPendingCallAction(): Promise<{ cleared: boolean }>;
@@ -31,6 +56,8 @@ interface BelConnectCallPluginInterface {
     bookingId?: string;
   }): Promise<{ shown: boolean }>;
   clearMissedCalls(options?: { callerName?: string }): Promise<{ cleared: boolean }>;
+  getPermissionHealth(): Promise<PermissionHealth>;
+  openPermissionSetting(options: { type: PermissionSettingType }): Promise<{ opened: boolean }>;
   addListener(eventName: "permissionGranted", listenerFunc: (data: { permission: string }) => void): Promise<any>;
 }
 
@@ -236,6 +263,27 @@ console.log(
         if (handle && handle.remove) handle.remove();
       }
     };
+  },
+
+  async getPermissionHealth(): Promise<PermissionHealth | null> {
+    if (!this.isNative()) return null;
+    try {
+      return await BelConnectCall.getPermissionHealth();
+    } catch (err) {
+      console.warn("[nativeCallBridge] getPermissionHealth failed:", err);
+      return null;
+    }
+  },
+
+  async openPermissionSetting(type: PermissionSettingType): Promise<boolean> {
+    if (!this.isNative()) return false;
+    try {
+      const res = await BelConnectCall.openPermissionSetting({ type });
+      return Boolean(res?.opened);
+    } catch (err) {
+      console.warn("[nativeCallBridge] openPermissionSetting failed:", err);
+      return false;
+    }
   }
 };
 

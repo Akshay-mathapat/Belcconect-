@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useProviderStore } from "@/store/useProviderStore";
+import PermissionSetupChecklist from "@/components/settings/PermissionSetupChecklist";
 import { useAuthStore, getStoredAuthToken } from "@/store/useAuthStore";
 import { useTranslation } from "@/lib/i18n";
 import { authFetch } from "@/lib/authFetch";
@@ -541,6 +542,8 @@ export default function ProviderProfilePage() {
               </div>
             </div>
 
+
+            <PermissionSetupChecklist role="provider" />
 
             {/* Danger Zone: Account Deletion */}
             <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
