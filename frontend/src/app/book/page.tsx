@@ -10,7 +10,12 @@ import { useAuthStore, getStoredAuthToken, getStoredUserId } from "@/store/useAu
 
 import TimeSlotPicker from "@/components/booking/TimeSlotPicker";
 import LocationPicker, { ConfirmedLocationData } from "@/components/location/LocationPicker";
-import { ensureLocationBeforeAction, openLocationSettings, type LocationGateResult } from "@/lib/locationGate";
+import {
+  ensureLocationBeforeAction,
+  openLocationSettings,
+  requestCurrentBrowserLocation,
+  type LocationGateResult
+} from "@/lib/locationGate";
 import { useTranslation } from "@/lib/i18n";
 import {
   fetchActiveAreas,
@@ -89,6 +94,58 @@ function BookingFlow() {
   const [payment, setPayment] = useState("cash");
   const [locationGateError, setLocationGateError] = useState<LocationGateResult | null>(null);
   const [checkingLocation, setCheckingLocation] = useState(false);
+  const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
+  const [isUsingCurrentGps, setIsUsingCurrentGps] = useState(false);
+
+  const handleUseCurrentLocation = async () => {
+    setIsUsingCurrentGps(true);
+    setGpsStatusMsg(null);
+    try {
+      const res = await requestCurrentBrowserLocation();
+      if (!res.ok || typeof res.latitude !== "number" || typeof res.longitude !== "number") {
+        setGpsStatusMsg(res.message || "Unable to fetch current location. Please enter your address manually.");
+        return;
+      }
+
+      let formattedText = `Current Location (${res.latitude.toFixed(5)}, ${res.longitude.toFixed(5)})`;
+      let locality: string | undefined;
+      let city = "Belagavi";
+      let state = "Karnataka";
+      let pincode: string | undefined;
+      let placeId: string | undefined;
+
+      try {
+        const geoRes = await fetch(
+          `/api/location/reverse-geocode?lat=${encodeURIComponent(res.latitude)}&lng=${encodeURIComponent(res.longitude)}`
+        );
+        if (geoRes.ok) {
+          const geoData = await geoRes.json();
+          if (geoData?.formattedAddress) formattedText = geoData.formattedAddress;
+          if (geoData?.locality) locality = geoData.locality;
+          if (geoData?.city) city = geoData.city;
+          if (geoData?.state) state = geoData.state;
+          if (geoData?.pincode) pincode = geoData.pincode;
+          if (geoData?.placeId) placeId = geoData.placeId;
+        }
+      } catch {}
+
+      await handleLocationConfirmedFromPicker({
+        type: "Home",
+        text: formattedText,
+        latitude: res.latitude,
+        longitude: res.longitude,
+        locationAccuracy: res.accuracy ?? null,
+        locality,
+        city,
+        state,
+        pincode,
+        placeId: placeId ?? null
+      });
+      setGpsStatusMsg(`Using current location: ${formattedText}`);
+    } finally {
+      setIsUsingCurrentGps(false);
+    }
+  };
 
   const verifyLocationPermission = async (): Promise<boolean> => {
     setCheckingLocation(true);
@@ -459,21 +516,38 @@ function BookingFlow() {
 
           {step === 2 && (
             <>
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
                 <div>
                   <h1 className="text-2xl font-heading font-bold tracking-tight text-foreground">{t("booking.serviceAddress")}</h1>
                   <p className="text-xs text-muted-foreground">{t("booking.selectLocation")}</p>
                 </div>
-                <button
-                  type="button"
-                  data-tour="pin-map-location"
-                  onClick={() => setShowLocationPickerModal(true)}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
-                >
-                  <Navigation className="w-4 h-4" />
-                  <span>{t("booking.pinMapLocation")}</span>
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleUseCurrentLocation}
+                    disabled={isUsingCurrentGps}
+                    className="px-3.5 py-2 rounded-xl border border-blue-600/30 bg-blue-600/10 text-blue-600 dark:text-blue-400 text-xs font-bold hover:bg-blue-600/20 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <MapPin className="w-4 h-4" />
+                    <span>{isUsingCurrentGps ? "Locating..." : "Use Current Location"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-tour="pin-map-location"
+                    onClick={() => setShowLocationPickerModal(true)}
+                    className="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
+                  >
+                    <Navigation className="w-4 h-4" />
+                    <span>{t("booking.pinMapLocation")}</span>
+                  </button>
+                </div>
               </div>
+
+              {gpsStatusMsg && (
+                <div className="mb-4 p-3 rounded-xl bg-muted/60 border border-border text-xs text-foreground">
+                  {gpsStatusMsg}
+                </div>
+              )}
 
               <div className="space-y-3 mb-8">
                 {savedAddresses.map((addr) => {

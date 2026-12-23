@@ -10,9 +10,20 @@ export interface LocationGateResult {
   message?: string;
 }
 
+export interface BrowserLocationResult {
+  ok: boolean;
+  latitude?: number;
+  longitude?: number;
+  accuracy?: number;
+  errorType?: "unsupported" | "permission_denied" | "timeout" | "unavailable";
+  message?: string;
+}
+
 /**
- * Ensures Location permission (and device GPS on Android) is enabled
+ * Ensures Location permission (and device GPS on native Android) is enabled
  * before a customer books a service or a provider accepts a job.
+ * On web / iPhone PWA, never auto-prompts or blocks manual address entry;
+ * explicit "Use Current Location" buttons call requestCurrentBrowserLocation().
  */
 export async function ensureLocationBeforeAction(): Promise<LocationGateResult> {
   if (typeof window === "undefined") {
@@ -46,46 +57,55 @@ export async function ensureLocationBeforeAction(): Promise<LocationGateResult> 
     }
   }
 
-  // Web / browser fallback
-  if (!navigator.geolocation) {
-    return { allowed: true };
-  }
+  return { allowed: true };
+}
 
-  try {
-    if (navigator.permissions?.query) {
-      const status = await navigator.permissions.query({ name: "geolocation" });
-      if (status.state === "granted") {
-        return { allowed: true };
-      }
-      if (status.state === "denied") {
-        return {
-          allowed: false,
-          reason: "permission_denied",
-          permanentlyDenied: true,
-          message: "Location access is blocked in your browser. Please allow Location in site settings to continue."
-        };
-      }
-    }
-  } catch {
-    // Ignore Permissions API errors and fall through to geolocation prompt
+/**
+ * Requests current browser/iPhone PWA geolocation ONLY when explicitly tapped
+ * by the user. Handles denied, timeout, unavailable GPS, and unsupported browsers.
+ */
+export async function requestCurrentBrowserLocation(): Promise<BrowserLocationResult> {
+  if (typeof window === "undefined" || !("geolocation" in navigator)) {
+    return {
+      ok: false,
+      errorType: "unsupported",
+      message: "Geolocation is not supported in this browser. Please enter your address manually."
+    };
   }
 
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
-      () => resolve({ allowed: true }),
+      (pos) => {
+        resolve({
+          ok: true,
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy
+        });
+      },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
           resolve({
-            allowed: false,
-            reason: "permission_denied",
-            message: "Please allow Location permission to continue."
+            ok: false,
+            errorType: "permission_denied",
+            message:
+              "Location permission was denied. On iPhone, check Settings → Privacy & Security → Location Services → Safari Websites, or enter your address manually."
+          });
+        } else if (err.code === err.TIMEOUT) {
+          resolve({
+            ok: false,
+            errorType: "timeout",
+            message: "Location request timed out. Please try again or enter your address manually."
           });
         } else {
-          // POSITION_UNAVAILABLE or TIMEOUT means permission was granted
-          resolve({ allowed: true });
+          resolve({
+            ok: false,
+            errorType: "unavailable",
+            message: "Current GPS location is unavailable. Please pin your location on the map or enter your address manually."
+          });
         }
       },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   });
 }

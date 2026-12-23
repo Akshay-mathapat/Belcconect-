@@ -79,3 +79,33 @@ test("CallProvider handles expired/missed calls on notification tap and InstallA
   assert.ok(installBtn.includes("Add to Home Screen"), "Missing iPhone Add to Home Screen guide");
   assert.ok(installBtn.includes("Safari"), "Missing Safari instruction for iPhone");
 });
+
+test("Notification persistence awaits SW ready, syncs without duplicates, and detaches on logout", () => {
+  const regSw = fs.readFileSync(path.join(rootDir, "frontend/src/lib/registerSW.ts"), "utf8");
+  assert.ok(regSw.includes("waitForReadyRegistration"), "Must await ready SW registration on reopen");
+  assert.ok(regSw.includes("syncExistingWebPushSubscription"), "Must sync existing subscription cleanly");
+  assert.ok(regSw.includes("detachPushSubscriptionOnLogout"), "Must detach subscription on logout");
+  assert.ok(regSw.includes("WEB_PUSH_OPT_IN_KEY"), "Must track explicit opt-in/opt-out");
+
+  const card = fs.readFileSync(path.join(rootDir, "frontend/src/components/settings/WebPushSettingsCard.tsx"), "utf8");
+  assert.ok(card.includes("Checking notification status"), "Must show loading while checking status");
+  assert.ok(card.includes("visibilitychange"), "Must refresh status on foreground return");
+  assert.ok(card.includes("syncExistingWebPushSubscription"), "Must sync existing subscription on mount");
+
+  const authStore = fs.readFileSync(path.join(rootDir, "frontend/src/store/useAuthStore.ts"), "utf8");
+  assert.ok(authStore.includes("detachPushSubscriptionOnLogout"), "Logout must detach device push endpoint");
+});
+
+test("Location gate supports explicit Use Current Location, error handling, and manual fallback", () => {
+  const locGate = fs.readFileSync(path.join(rootDir, "frontend/src/lib/locationGate.ts"), "utf8");
+  assert.ok(locGate.includes("requestCurrentBrowserLocation"), "Missing explicit browser location helper");
+  assert.ok(locGate.includes("PERMISSION_DENIED"), "Must handle permission denied");
+  assert.ok(locGate.includes("TIMEOUT"), "Must handle timeout");
+  assert.ok(locGate.includes("unavailable"), "Must handle unavailable GPS");
+
+  const bookPage = fs.readFileSync(path.join(rootDir, "frontend/src/app/book/page.tsx"), "utf8");
+  assert.ok(bookPage.includes("Use Current Location"), "Booking flow must have Use Current Location button");
+
+  const hero = fs.readFileSync(path.join(rootDir, "frontend/src/components/sections/Hero.tsx"), "utf8");
+  assert.ok(hero.includes("Use Current Location"), "Hero area selector must have Use Current Location button");
+});

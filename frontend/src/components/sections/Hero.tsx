@@ -18,15 +18,52 @@ import {
   fetchActiveAreas,
   findAreaBySlug,
   getLocalizedAreaName,
+  matchAddressToAreaSlug,
   readStoredAreaSlug,
   writeStoredAreaSlug,
   type ServiceArea
 } from "@/lib/areas";
+import { requestCurrentBrowserLocation } from "@/lib/locationGate";
 
 export function Hero() {
   const { t, locale } = useTranslation();
   const [areas, setAreas] = useState<ServiceArea[]>([]);
   const [selectedAreaSlug, setSelectedAreaSlug] = useState<string>("");
+  const [locatingArea, setLocatingArea] = useState(false);
+  const [areaLocationError, setAreaLocationError] = useState<string | null>(null);
+
+  const handleUseCurrentArea = async () => {
+    setLocatingArea(true);
+    setAreaLocationError(null);
+    try {
+      const res = await requestCurrentBrowserLocation();
+      if (!res.ok || typeof res.latitude !== "number" || typeof res.longitude !== "number") {
+        setAreaLocationError(res.message || "Could not detect current location.");
+        return;
+      }
+      let matched = "";
+      try {
+        const geoRes = await fetch(
+          `/api/location/reverse-geocode?lat=${encodeURIComponent(res.latitude)}&lng=${encodeURIComponent(res.longitude)}`
+        );
+        if (geoRes.ok) {
+          const geoData = await geoRes.json();
+          matched =
+            matchAddressToAreaSlug(
+              {
+                address: geoData?.formattedAddress,
+                locality: geoData?.locality,
+                pincode: geoData?.pincode
+              },
+              areas
+            ) || "";
+        }
+      } catch {}
+      handleSelectArea(matched);
+    } finally {
+      setLocatingArea(false);
+    }
+  };
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedSection, setSelectedSection] = useState<string>("all");
   const [areaDropdownOpen, setAreaDropdownOpen] = useState<boolean>(false);
@@ -149,6 +186,20 @@ export function Hero() {
                   aria-label={`${t("common.selectLocation")}: ${selectedAreaLabel}`}
                   className="absolute top-[calc(100%+0.5rem)] left-0 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl z-50"
                 >
+                  <button
+                    type="button"
+                    onClick={handleUseCurrentArea}
+                    disabled={locatingArea}
+                    className="w-full min-h-[40px] mb-1.5 flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    <span>{locatingArea ? "Detecting location..." : "Use Current Location"}</span>
+                  </button>
+                  {areaLocationError && (
+                    <p className="px-3 pb-1.5 text-[11px] text-amber-600 dark:text-amber-400 leading-snug">
+                      {areaLocationError}
+                    </p>
+                  )}
                   <p className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("common.selectLocation")}</p>
                   <button
                     type="button"

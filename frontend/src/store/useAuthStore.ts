@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { nativeCallBridge } from "@/lib/nativeCallBridge";
 import { recreateChatSocket, disconnectChatSocket } from "@/lib/socketChat";
+import { detachPushSubscriptionOnLogout } from "@/lib/registerSW";
 
 export type UserRole = "user" | "provider" | "job_provider" | "admin";
 
@@ -620,6 +621,10 @@ export const useAuthStore = create<AuthState>()(
 
         const currentToken = getStoredAuthToken();
         const currentUid = getStoredUserId();
+
+        if (typeof window !== "undefined") {
+          detachPushSubscriptionOnLogout(currentToken).catch(() => {});
+        }
 
         try {
           if (typeof window !== "undefined") {

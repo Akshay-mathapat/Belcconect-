@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Bell, BellOff, CheckCircle2, AlertCircle, Smartphone, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import {
   getWebPushStatus,
   registerAndSubscribeUser,
+  syncExistingWebPushSubscription,
   unsubscribeWebPush,
   type WebPushStatus
 } from "@/lib/registerSW";
@@ -15,12 +16,19 @@ export default function WebPushSettingsCard() {
   const { currentUser } = useAuthStore();
   const [isNative, setIsNative] = useState(true);
   const [status, setStatus] = useState<WebPushStatus | null>(null);
+  const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const syncedUserRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const s = await getWebPushStatus();
-    setStatus(s);
+    setChecking(true);
+    try {
+      const s = await getWebPushStatus();
+      setStatus(s);
+    } finally {
+      setChecking(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -28,12 +36,49 @@ export default function WebPushSettingsCard() {
       Capacitor.isNativePlatform() ||
       Boolean((window as any).Capacitor?.isNativePlatform?.());
     setIsNative(native);
-    if (!native) {
-      refresh();
+    if (native) {
+      setChecking(false);
+      return;
     }
+
+    refresh();
+
+    const onFocus = () => refresh();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [refresh]);
 
-  if (isNative || !status) return null;
+  // Silently sync existing granted subscription with the authenticated backend
+  // without creating duplicates or unsubscribing on temporary network errors.
+  useEffect(() => {
+    if (isNative || !currentUser?.id || !status?.subscribed || status.permission !== "granted") {
+      return;
+    }
+    if (syncedUserRef.current === currentUser.id) return;
+    syncedUserRef.current = currentUser.id;
+    syncExistingWebPushSubscription(currentUser.id).catch(() => {});
+  }, [isNative, currentUser?.id, status?.subscribed, status?.permission]);
+
+  if (isNative) return null;
+
+  if (checking && !status) {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-sm flex items-center gap-3 text-xs text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+        <span>Checking notification status...</span>
+      </div>
+    );
+  }
+
+  if (!status) return null;
 
   const needsIOSHomeScreen = status.isIOS && !status.isStandalone;
 
@@ -48,11 +93,12 @@ export default function WebPushSettingsCard() {
       const ok = await registerAndSubscribeUser(currentUser.id);
       await refresh();
       if (ok) {
+        syncedUserRef.current = currentUser.id;
         setFeedback("Notifications enabled for this device.");
       } else if (typeof Notification !== "undefined" && Notification.permission === "denied") {
-        setFeedback("Notifications are blocked in your browser/iOS settings. Please allow Notifications and try again.");
+        setFeedback("Notifications are blocked in your browser or iOS Settings. Please allow Notifications and tap again.");
       } else {
-        setFeedback("Could not subscribe this browser for push notifications. Ensure VAPID keys are configured.");
+        setFeedback("Could not enable push notifications right now. Please try again.");
       }
     } finally {
       setBusy(false);
@@ -64,6 +110,7 @@ export default function WebPushSettingsCard() {
     setFeedback(null);
     try {
       await unsubscribeWebPush();
+      syncedUserRef.current = null;
       await refresh();
       setFeedback("Notifications disabled for this device.");
     } finally {
@@ -81,13 +128,17 @@ export default function WebPushSettingsCard() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-bold text-foreground">Call &amp; Booking Push Notifications</h3>
-              {status.subscribed && status.permission === "granted" ? (
+              {checking ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-bold border border-border">
+                  <Loader2 className="w-3 h-3 animate-spin" /> Checking...
+                </span>
+              ) : status.subscribed && status.permission === "granted" ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold border border-emerald-500/25">
                   <CheckCircle2 className="w-3 h-3" /> Enabled
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-bold border border-border">
-                  Not Enabled
+                  Disabled
                 </span>
               )}
             </div>
@@ -142,10 +193,13 @@ export default function WebPushSettingsCard() {
       )}
 
       {status.permission === "denied" && (
-        <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>Notifications are blocked. Allow Notifications for BelConnect in your browser or iOS Settings to re-enable.</span>
-        </p>
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            Notifications are currently blocked by your device or browser. To re-enable: on iPhone go to{" "}
+            <strong>Settings → Notifications → BelConnect</strong> (or <strong>Safari / Site Settings</strong> on desktop) and allow Notifications, then return here.
+          </span>
+        </div>
       )}
 
       {feedback && (
