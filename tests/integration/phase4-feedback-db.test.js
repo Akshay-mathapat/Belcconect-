@@ -34,6 +34,7 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
   const usabilityRoute = require(path.join(rootDir, "frontend/src/app/api/feedback/usability/route.ts"));
   const adminFeedbackRoute = require(path.join(rootDir, "frontend/src/app/api/admin/feedback/route.ts"));
   const adminFeedbackItemRoute = require(path.join(rootDir, "frontend/src/app/api/admin/feedback/[id]/route.ts"));
+  const adminUsabilityRoute = require(path.join(rootDir, "frontend/src/app/api/admin/feedback/usability/route.ts"));
   const accountDeletion = require(path.join(rootDir, "frontend/src/lib/accountDeletion.ts"));
 
   const P4_PREFIX = "p4_int_";
@@ -45,16 +46,20 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
   let tokenB = "";
   let tokenAdmin = "";
 
-  function makeReq(url, method, token, body) {
+  function makeReq(url, method, token, body, cookieName = "__Host-session") {
     return new Request(url, {
       method,
       headers: {
         "Content-Type": "application/json",
         origin: "http://localhost:3000",
-        cookie: `__Host-session=${token}`,
+        cookie: `${cookieName}=${token}`,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+  }
+
+  function makeAdminReq(url, method, token, body) {
+    return makeReq(url, method, token, body, "__Host-admin_session");
   }
 
   before(async () => {
@@ -150,9 +155,9 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
     );
     assert.equal(nonAdmin.status, 403);
 
-    // Admin fetches filtered list
+    // Admin fetches filtered list using __Host-admin_session cookie
     const adminListRes = await adminFeedbackRoute.GET(
-      makeReq("http://localhost:3000/api/admin/feedback?module=booking&status=new", "GET", tokenAdmin)
+      makeAdminReq("http://localhost:3000/api/admin/feedback?module=booking&status=new", "GET", tokenAdmin)
     );
     assert.equal(adminListRes.status, 200);
     const adminList = await adminListRes.json();
@@ -161,7 +166,7 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
 
     // Admin updates status to resolved with internal note & user response
     const patchRes = await adminFeedbackItemRoute.PATCH(
-      makeReq(`http://localhost:3000/api/admin/feedback/${target.id}`, "PATCH", tokenAdmin, {
+      makeAdminReq(`http://localhost:3000/api/admin/feedback/${target.id}`, "PATCH", tokenAdmin, {
         status: "resolved",
         priority: "high",
         internalNotes: "SECRET_INTERNAL_DEV_NOTE",
@@ -178,7 +183,7 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
 
     // Reopen clears resolved_at
     const reopenRes = await adminFeedbackItemRoute.PATCH(
-      makeReq(`http://localhost:3000/api/admin/feedback/${target.id}`, "PATCH", tokenAdmin, {
+      makeAdminReq(`http://localhost:3000/api/admin/feedback/${target.id}`, "PATCH", tokenAdmin, {
         status: "in_progress",
       }),
       { params: Promise.resolve({ id: target.id }) }
@@ -193,7 +198,7 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
 
     // CSV export neutralizes formula injection
     const csvRes = await adminFeedbackRoute.GET(
-      makeReq("http://localhost:3000/api/admin/feedback?export=csv", "GET", tokenAdmin)
+      makeAdminReq("http://localhost:3000/api/admin/feedback?export=csv", "GET", tokenAdmin)
     );
     assert.equal(csvRes.status, 200);
     const csvText = await csvRes.text();
@@ -212,6 +217,15 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
       })
     );
     assert.equal(utRes.status, 200);
+
+    const adminUtRes = await adminUsabilityRoute.GET(
+      makeAdminReq("http://localhost:3000/api/admin/feedback/usability", "GET", tokenAdmin)
+    );
+    assert.equal(adminUtRes.status, 200);
+    const nonAdminUtRes = await adminUsabilityRoute.GET(
+      makeReq("http://localhost:3000/api/admin/feedback/usability", "GET", tokenA)
+    );
+    assert.equal(nonAdminUtRes.status, 403);
 
     const client = await pool.connect();
     try {

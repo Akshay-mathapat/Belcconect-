@@ -144,7 +144,7 @@ export function AdminFeedbackPanel() {
 
   const fetchUsability = useCallback(async () => {
     try {
-      const res = await authFetch("/api/feedback/usability");
+      const res = await authFetch("/api/admin/feedback/usability");
       const data = await res.json();
       if (res.ok) {
         setUsabilityItems(data.items || []);
