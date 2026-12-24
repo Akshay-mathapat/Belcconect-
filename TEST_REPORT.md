@@ -44,3 +44,13 @@
 - **Production Build (`npm run build`)**: **Passed** (exit 0, 115 static/dynamic routes compiled)
 - **Playwright Browser Render Check (`verify_phase2.mjs` on `127.0.0.1:3097`)**: **Passed** (`{"ok":true,"errors":[]}`) across desktop (`1280x800`) and mobile (`390x844`) for `/provider/calendar` and `/provider/availability`
 - **Pending**: Applying `041_provider_schedules.sql` against isolated `TEST_DATABASE_URL` and production; physical Android/iPhone device testing; production SSL CA verification.
+
+### Phase 2 Final Regression Run (Pre-DB Session Execution)
+
+- **Root Unit Test Suite** (`node --import ./scripts/node-ts-register.mjs --test tests/unit/*.test.js`): **230/232 passed**, **2 failed** (both pre-existing Phase 1 items: `hardening.test.js` Capacitor domain assertion, and `ISSUE_LEGACY_JWT=false` requiring `TEST_DATABASE_URL` in shell).
+- **Phase 2 Unit Tests** (`frontend/tests/unit/phase2-audit-fixes.test.js`): **7/7 passed**.
+- **Phase 2 Real PostgreSQL Integration Suite** (`tests/integration/phase2-real-db.test.js`): Created and guard-verified (`SKIP` when `TEST_DATABASE_URL` is absent in agent shell; ready to execute in user's `TEST_DATABASE_URL` PowerShell session alongside Phase 1 DB integration suites).
+- **TypeScript (`npx tsc --noEmit`)**: **0 errors**.
+- **ESLint (`npm run lint`)**: **0 errors**, **862 warnings** (+4 net over Phase 1's 858 from `react-hooks/set-state-in-effect`, `no-explicit-any`, and unused vars in `provider/availability/page.tsx`, `provider/calendar/page.tsx`, and `api/provider/availability/route.ts`).
+- **Production Build (`npm run build`)**: **Passed** (115 routes compiled).
+- **Playwright Browser Render Check** (`verify_phase2.mjs` on `127.0.0.1:3097`, `1280x800` & `390x844`): **Passed** (`{"ok":true,"errors":[]}`).

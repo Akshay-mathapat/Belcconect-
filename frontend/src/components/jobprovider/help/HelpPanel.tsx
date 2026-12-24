@@ -8,7 +8,6 @@ import {
   HelpCircle,
   MessageSquare,
   Mail,
-  Phone,
   FileText,
   Briefcase,
   Users,
