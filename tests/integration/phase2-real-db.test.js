@@ -69,36 +69,59 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
   }
 
   before(async () => {
+    // Idempotent pre-cleanup so repeated runs never collide with stale test rows
+    await pool.query("DELETE FROM public.app_feedback WHERE user_id = ANY($1)", [[custA, custB, provA, provB]]).catch(() => {});
+    await pool.query("DELETE FROM public.support_requests WHERE user_id = ANY($1)", [[custA, custB, provA, provB]]).catch(() => {});
+    await pool.query("DELETE FROM public.bookings WHERE provider_id = ANY($1) OR customer_id = ANY($2)", [[provA, provB, provLegacy], [custA, custB]]).catch(() => {});
+    await pool.query("DELETE FROM public.services WHERE provider_id = ANY($1)", [[provA, provB, provLegacy]]).catch(() => {});
+    await pool.query("DELETE FROM public.sessions WHERE user_id = ANY($1)", [[provA, provB, provLegacy, custA, custB, jobProvA]]).catch(() => {});
+
     await pool.query(
       `INSERT INTO public.customers (id, email, name, phone, account_status)
        VALUES ($1, 'p2-cust-a@test.local', 'Phase2 Cust A', '+919811111101', 'active'),
               ($2, 'p2-cust-b@test.local', 'Phase2 Cust B', '+919811111102', 'active')
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         phone = EXCLUDED.phone,
+         account_status = EXCLUDED.account_status`,
       [custA, custB]
     );
 
     await pool.query(
       `INSERT INTO public.service_providers
-       (id, email, name, phone, category, area, verification_status, is_verified, is_available, account_status, weekly_schedule, unavailable_dates, special_hours)
-       VALUES ($1, 'p2-prov-a@test.local', 'Phase2 Prov A', '+919822222201', 'Electrical', 'Tilakwadi', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb),
-              ($2, 'p2-prov-b@test.local', 'Phase2 Prov B', '+919822222202', 'Plumbing', 'Shahapur', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb),
-              ($3, 'p2-prov-leg@test.local', 'Phase2 Legacy Prov', '+919822222203', 'Electrical', 'Camp', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb)
-       ON CONFLICT (id) DO NOTHING`,
+       (id, email, name, phone, verification_status, is_verified, is_available, account_status, weekly_schedule, unavailable_dates, special_hours)
+       VALUES ($1, 'p2-prov-a@test.local', 'Phase2 Prov A', '+919822222201', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb),
+              ($2, 'p2-prov-b@test.local', 'Phase2 Prov B', '+919822222202', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb),
+              ($3, 'p2-prov-leg@test.local', 'Phase2 Legacy Prov', '+919822222203', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb)
+       ON CONFLICT (id) DO UPDATE SET
+         verification_status = EXCLUDED.verification_status,
+         is_verified = EXCLUDED.is_verified,
+         is_available = EXCLUDED.is_available,
+         account_status = EXCLUDED.account_status,
+         weekly_schedule = NULL,
+         unavailable_dates = '[]'::jsonb,
+         special_hours = '{}'::jsonb`,
       [provA, provB, provLegacy]
     );
 
     await pool.query(
       `INSERT INTO public.job_providers (id, email, name, phone, account_status)
        VALUES ($1, 'p2-jobprov-a@test.local', 'Phase2 Employer A', '+919833333301', 'active')
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         phone = EXCLUDED.phone,
+         account_status = EXCLUDED.account_status`,
       [jobProvA]
     );
 
     await pool.query(
-      `INSERT INTO public.services (id, provider_id, title, category, description, is_active)
+      `INSERT INTO public.services (id, provider_id, name, category, description, is_available)
        VALUES ($1, $2, 'Fan Installation', 'Electrical', 'Ceiling fan setup', TRUE),
               ($3, $4, 'Legacy Wiring', 'Electrical', 'Wiring repair', TRUE)
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         category = EXCLUDED.category,
+         is_available = TRUE`,
       [serviceA, provA, serviceLegacy, provLegacy]
     );
 
@@ -188,7 +211,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     const validRes = await bookingsRoute.POST(
       makeAuthRequest("http://localhost:3000/api/bookings", "POST", custASessionToken, {
         providerId: provA,
-        serviceId: serviceA,
+        serviceName: "Fan Installation",
+        category: "Electrical",
         date: "2027-02-08",
         time: "10:00 AM - 11:00 AM",
         address: "Tilakwadi, Belagavi",
@@ -201,7 +225,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     const breakRes = await bookingsRoute.POST(
       makeAuthRequest("http://localhost:3000/api/bookings", "POST", custBSessionToken, {
         providerId: provA,
-        serviceId: serviceA,
+        serviceName: "Fan Installation",
+        category: "Electrical",
         date: "2027-02-08",
         time: "01:00 PM - 02:00 PM",
         address: "Shahapur, Belagavi",
@@ -213,7 +238,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     const lateRes = await bookingsRoute.POST(
       makeAuthRequest("http://localhost:3000/api/bookings", "POST", custBSessionToken, {
         providerId: provA,
-        serviceId: serviceA,
+        serviceName: "Fan Installation",
+        category: "Electrical",
         date: "2027-02-08",
         time: "07:00 PM - 08:00 PM",
         address: "Shahapur, Belagavi",
@@ -225,7 +251,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     const unavailRes = await bookingsRoute.POST(
       makeAuthRequest("http://localhost:3000/api/bookings", "POST", custBSessionToken, {
         providerId: provA,
-        serviceId: serviceA,
+        serviceName: "Fan Installation",
+        category: "Electrical",
         date: "2027-02-15",
         time: "10:00 AM - 11:00 AM",
         address: "Shahapur, Belagavi",
@@ -237,7 +264,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     const specialRes = await bookingsRoute.POST(
       makeAuthRequest("http://localhost:3000/api/bookings", "POST", custBSessionToken, {
         providerId: provA,
-        serviceId: serviceA,
+        serviceName: "Fan Installation",
+        category: "Electrical",
         date: "2027-02-14",
         time: "11:00 AM - 12:00 PM",
         address: "Tilakwadi, Belagavi",
@@ -249,7 +277,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     const legacyRes = await bookingsRoute.POST(
       makeAuthRequest("http://localhost:3000/api/bookings", "POST", custASessionToken, {
         providerId: provLegacy,
-        serviceId: serviceLegacy,
+        serviceName: "Legacy Wiring",
+        category: "Electrical",
         date: "2027-02-09",
         time: "10:00 AM - 11:00 AM",
         address: "Camp, Belagavi",
@@ -262,7 +291,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
       bookingsRoute.POST(
         makeAuthRequest("http://localhost:3000/api/bookings", "POST", custASessionToken, {
           providerId: provA,
-          serviceId: serviceA,
+          serviceName: "Fan Installation",
+          category: "Electrical",
           date: "2027-02-16",
           time: "10:00 AM - 11:00 AM",
           address: "Belagavi",
@@ -271,7 +301,8 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
       bookingsRoute.POST(
         makeAuthRequest("http://localhost:3000/api/bookings", "POST", custBSessionToken, {
           providerId: provA,
-          serviceId: serviceA,
+          serviceName: "Fan Installation",
+          category: "Electrical",
           date: "2027-02-16",
           time: "10:00 AM - 11:00 AM",
           address: "Belagavi",
@@ -294,7 +325,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
 
   test("4) Provider calendar queries real DB bookings scoped to provider_id", async () => {
     const provARows = await pool.query(
-      "SELECT id, booking_date AS date, status FROM public.bookings WHERE provider_id = $1",
+      "SELECT id, date, status FROM public.bookings WHERE provider_id = $1",
       [provA]
     );
     assert.ok(provARows.rows.length >= 3);
@@ -303,7 +334,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     assert.ok(grouped["2027-02-16"].summary.total >= 1);
 
     const provBRows = await pool.query(
-      "SELECT id, booking_date AS date, status FROM public.bookings WHERE provider_id = $1",
+      "SELECT id, date, status FROM public.bookings WHERE provider_id = $1",
       [provB]
     );
     assert.equal(provBRows.rows.length, 0);
