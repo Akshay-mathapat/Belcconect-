@@ -101,9 +101,32 @@ export async function performAccountDeletionTx(
       [userId]
     );
 
-    // 7. Anonymize past completed/cancelled bookings for statutory accounting compliance
+    // 7. Cancel open customer bookings and anonymize historical bookings using actual schema columns
     await client.query(
-      "UPDATE public.bookings SET customer_name = 'Deleted Customer', customer_phone = '0000000000', customer_address = 'Redacted', customer_id = 'deleted_customer' WHERE customer_id = $1",
+      `UPDATE public.bookings
+       SET status = 'Cancelled',
+           cancellation_reason = 'Customer account closed',
+           cancellation_note = 'Customer closed their account',
+           cancelled_by = 'customer',
+           cancelled_at = NOW()
+       WHERE customer_id = $1 AND LOWER(status) IN ('requested', 'pending')`,
+      [userId]
+    );
+    await client.query(
+      `UPDATE public.bookings
+       SET customer_id = 'deleted_customer',
+           service_address_id = NULL,
+           destination_latitude = NULL,
+           destination_longitude = NULL,
+           destination_place_id = NULL,
+           destination_address = 'Redacted',
+           destination_landmark = NULL,
+           destination_instructions = NULL,
+           customer_current_latitude = NULL,
+           customer_current_longitude = NULL,
+           customer_location_updated_at = NULL,
+           customer_location_accuracy = NULL
+       WHERE customer_id = $1`,
       [userId]
     );
 
@@ -172,9 +195,16 @@ export async function performAccountDeletionTx(
       [userId]
     );
 
-    // 8. Anonymize past completed/cancelled bookings
+    // 8. Anonymize past completed/cancelled bookings and scrub live provider coordinates
     await client.query(
-      "UPDATE public.bookings SET provider_name = 'Former Provider', provider_id = 'deleted_provider' WHERE provider_id = $1",
+      `UPDATE public.bookings
+       SET provider_name = 'Former Provider',
+           provider_id = 'deleted_provider',
+           provider_current_latitude = NULL,
+           provider_current_longitude = NULL,
+           provider_location_updated_at = NULL,
+           provider_location_accuracy = NULL
+       WHERE provider_id = $1`,
       [userId]
     );
 
@@ -223,8 +253,12 @@ export async function performAccountDeletionTx(
         await client.query("DELETE FROM public.provider_kyc WHERE id = ANY($1)", [kycIds]);
       }
       await client.query("RELEASE SAVEPOINT kyc_cleanup_sp");
-    } catch {
+    } catch (kycErr: unknown) {
       await client.query("ROLLBACK TO SAVEPOINT kyc_cleanup_sp").catch(() => {});
+      const code = (kycErr as { code?: string })?.code;
+      if (code !== "42P01") {
+        throw kycErr;
+      }
     }
 
     if (legacyBlobPaths.length > 0) {

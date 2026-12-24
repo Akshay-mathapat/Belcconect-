@@ -239,4 +239,11 @@ test("AUD-008: demo conversations, fake support contacts, and unconfirmed profil
   );
   assert.match(authStoreSrc, /updateProfile:\s*async\s*\(\{\s*name,\s*phone,\s*avatar\s*\}\)/);
   assert.match(authStoreSrc, /if\s*\(!res\.ok\)/);
+
+  const deletionSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "src/lib/accountDeletion.ts"),
+    "utf8"
+  );
+  assert.doesNotMatch(deletionSrc, /customer_name\s*=|customer_phone\s*=|customer_address\s*=/);
+  assert.match(deletionSrc, /destination_address\s*=\s*'Redacted'/);
 });

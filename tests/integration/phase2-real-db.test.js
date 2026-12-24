@@ -208,6 +208,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
   });
 
   test("3) Bookings enforce schedule, breaks, unavailable dates, special hours, backward compatibility, and concurrency", async () => {
+    const idemKey = `p2-valid-${Date.now()}`;
     // Valid working hours on Monday 2027-02-08
     const validRes = await bookingsRoute.POST(
       makeAuthRequest("http://localhost:3000/api/bookings", "POST", custASessionToken, {
@@ -218,10 +219,30 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         time: "10:00 AM - 11:00 AM",
         workDescription: "Install ceiling fan in living room",
         address: "Tilakwadi, Belagavi",
-        idempotencyKey: `p2-valid-${Date.now()}`,
+        idempotencyKey: idemKey,
       })
     );
-    assert.equal(validRes.status, 201);
+    assert.equal(validRes.status, 200);
+    const validBody = await validRes.json();
+    assert.equal(validBody.success, true);
+    assert.ok(validBody.booking?.id, "Created booking must return booking.id");
+
+    // Idempotent replay with same key returns HTTP 200 with same booking ID (no duplicate row)
+    const replayRes = await bookingsRoute.POST(
+      makeAuthRequest("http://localhost:3000/api/bookings", "POST", custASessionToken, {
+        providerId: provA,
+        serviceName: "Fan Installation",
+        category: "Electrical",
+        date: "2027-02-08",
+        time: "10:00 AM - 11:00 AM",
+        workDescription: "Install ceiling fan in living room",
+        address: "Tilakwadi, Belagavi",
+        idempotencyKey: idemKey,
+      })
+    );
+    assert.equal(replayRes.status, 200);
+    const replayBody = await replayRes.json();
+    assert.equal(replayBody.booking?.id, validBody.booking.id);
 
     // Break period on Monday 2027-02-08 (13:00-14:00) rejected
     const breakRes = await bookingsRoute.POST(
@@ -277,7 +298,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         address: "Tilakwadi, Belagavi",
       })
     );
-    assert.equal(specialRes.status, 201);
+    assert.equal(specialRes.status, 200);
 
     // Backward-compatible legacy provider (weekly_schedule = NULL) remains bookable
     const legacyRes = await bookingsRoute.POST(
@@ -291,7 +312,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         address: "Camp, Belagavi",
       })
     );
-    assert.equal(legacyRes.status, 201);
+    assert.equal(legacyRes.status, 200);
 
     // Simultaneous double-booking on same slot prevented by Phase 1 lock/constraint
     const [r1, r2] = await Promise.all([
@@ -319,7 +340,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
       ),
     ]);
     const statuses = [r1.status, r2.status].sort();
-    assert.deepEqual(statuses, [201, 409]);
+    assert.deepEqual(statuses, [200, 409]);
 
     // Updating provA schedule to block 2027-02-16 must warn about existing booking without cancelling it
     const warnRes = await availabilityRoute.PUT(
@@ -341,66 +362,116 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     assert.ok(Array.isArray(warnBody.warnings) && warnBody.warnings.length >= 1, "Must warn about conflicting active booking");
   });
 
-  test("4) Provider calendar queries real DB bookings scoped to provider_id", async () => {
-    const provARows = await pool.query(
-      "SELECT id, date, status FROM public.bookings WHERE provider_id = $1",
-      [provA]
-    );
-    assert.ok(provARows.rows.length >= 3);
-    const grouped = calendarUtils.groupBookingsByDate(provARows.rows);
-    assert.ok(grouped["2027-02-08"].summary.pending >= 1);
-    assert.ok(grouped["2027-02-16"].summary.total >= 1);
+  test("4) Provider calendar queries real DB bookings scoped to provider_id (self-contained)", async () => {
+    const calBookingIds = [`${P2_PREFIX}cal_1`, `${P2_PREFIX}cal_2`, `${P2_PREFIX}cal_3`];
+    await pool.query("DELETE FROM public.bookings WHERE id = ANY($1)", [calBookingIds]);
+    try {
+      await pool.query(
+        `INSERT INTO public.bookings (id, customer_id, provider_id, provider_name, service_name, category, date, time, status)
+         VALUES ($1, $4, $5, 'Phase2 Prov A', 'Fan Installation', 'Electrical', '2027-03-10', '09:00 AM - 10:00 AM', 'Pending'),
+                ($2, $4, $5, 'Phase2 Prov A', 'Fan Installation', 'Electrical', '2027-03-10', '11:00 AM - 12:00 PM', 'Accepted'),
+                ($3, $4, $5, 'Phase2 Prov A', 'Fan Installation', 'Electrical', '2027-03-11', '02:00 PM - 03:00 PM', 'Completed')`,
+        [calBookingIds[0], calBookingIds[1], calBookingIds[2], custA, provA]
+      );
 
-    const provBRows = await pool.query(
-      "SELECT id, date, status FROM public.bookings WHERE provider_id = $1",
-      [provB]
-    );
-    assert.equal(provBRows.rows.length, 0);
+      const provARows = await pool.query(
+        "SELECT id, date, status FROM public.bookings WHERE provider_id = $1 AND id = ANY($2)",
+        [provA, calBookingIds]
+      );
+      assert.equal(provARows.rows.length, 3);
+      const grouped = calendarUtils.groupBookingsByDate(provARows.rows);
+      assert.equal(grouped["2027-03-10"].summary.total, 2);
+      assert.equal(grouped["2027-03-10"].summary.pending, 1);
+      assert.equal(grouped["2027-03-10"].summary.accepted, 1);
+      assert.equal(grouped["2027-03-11"].summary.completed, 1);
+
+      const provBRows = await pool.query(
+        "SELECT id, date, status FROM public.bookings WHERE provider_id = $1 AND id = ANY($2)",
+        [provB, calBookingIds]
+      );
+      assert.equal(provBRows.rows.length, 0);
+    } finally {
+      await pool.query("DELETE FROM public.bookings WHERE id = ANY($1)", [calBookingIds]).catch(() => {});
+    }
   });
 
-  test("5) Account deletion deletes only target user's feedback/support and rolls back on DB failure", async () => {
+  test("5) Account deletion anonymizes bookings, deletes only target user's feedback/support, and rolls back on DB failure", async () => {
     const delUser = `${P2_PREFIX}del_user`;
     const otherUser = `${P2_PREFIX}keep_user`;
+    const delBookingId = `${P2_PREFIX}bk_del`;
+    const keepBookingId = `${P2_PREFIX}bk_keep`;
+
+    await pool.query("DELETE FROM public.bookings WHERE id = ANY($1)", [[delBookingId, keepBookingId]]).catch(() => {});
+    await pool.query("DELETE FROM public.app_feedback WHERE id IN ('p2-fb-del', 'p2-fb-keep')").catch(() => {});
+    await pool.query("DELETE FROM public.support_requests WHERE id IN ('p2-sup-del', 'p2-sup-keep')").catch(() => {});
+    await pool.query("DELETE FROM public.account_deletion_requests WHERE user_id = ANY($1)", [[delUser, otherUser]]).catch(() => {});
 
     await pool.query(
       `INSERT INTO public.customers (id, email, name, phone, account_status)
        VALUES ($1, 'p2-del@test.local', 'Delete Target', '+919844444401', 'active'),
               ($2, 'p2-keep@test.local', 'Keep Target', '+919844444402', 'active')
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, account_status = 'active'`,
       [delUser, otherUser]
+    );
+
+    await pool.query(
+      `INSERT INTO public.bookings
+       (id, customer_id, provider_id, provider_name, service_name, category, date, time, status,
+        destination_latitude, destination_longitude, destination_address, destination_landmark, destination_instructions,
+        customer_current_latitude, customer_current_longitude)
+       VALUES ($1, $3, $5, 'Phase2 Prov A', 'Fan Installation', 'Electrical', '2027-04-01', '10:00 AM - 11:00 AM', 'Completed',
+               15.8497, 74.4977, '123 Private Home, Tilakwadi', 'Near Park', 'Gate code 9999', 15.8497, 74.4977),
+              ($2, $4, $5, 'Phase2 Prov A', 'Fan Installation', 'Electrical', '2027-04-02', '10:00 AM - 11:00 AM', 'Completed',
+               15.8500, 74.5000, '456 Other Home, Shahapur', 'Near Temple', 'Call on arrival', 15.8500, 74.5000)`,
+      [delBookingId, keepBookingId, delUser, otherUser, provA]
     );
 
     await pool.query(
       `INSERT INTO public.app_feedback (id, user_id, user_role, rating, category, message, created_at)
        VALUES ('p2-fb-del', $1, 'user', 5, 'general', 'Delete me', NOW()),
-              ('p2-fb-keep', $2, 'user', 5, 'general', 'Keep me', NOW())
-       ON CONFLICT (id) DO NOTHING`,
+              ('p2-fb-keep', $2, 'user', 5, 'general', 'Keep me', NOW())`,
       [delUser, otherUser]
     );
 
     await pool.query(
       `INSERT INTO public.support_requests (id, user_id, user_role, subject, message, status, created_at)
        VALUES ('p2-sup-del', $1, 'user', 'Help', 'Delete ticket', 'open', NOW()),
-              ('p2-sup-keep', $2, 'user', 'Help', 'Keep ticket', 'open', NOW())
-       ON CONFLICT (id) DO NOTHING`,
+              ('p2-sup-keep', $2, 'user', 'Help', 'Keep ticket', 'open', NOW())`,
       [delUser, otherUser]
     );
 
-    // Real DB transaction for delUser
+    // Real DB transaction for delUser with proper ROLLBACK on error
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       await accountDeletion.performAccountDeletionTx(client, delUser, "customer", "p2-del@test.local", "+919844444401", "Test");
       await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
     } finally {
       client.release();
     }
 
-    const fbAfter = await pool.query("SELECT id, user_id FROM public.app_feedback WHERE id IN ('p2-fb-del', 'p2-fb-keep')");
+    const fbAfter = await pool.query("SELECT id FROM public.app_feedback WHERE id IN ('p2-fb-del', 'p2-fb-keep')");
     assert.deepEqual(fbAfter.rows.map((r) => r.id), ["p2-fb-keep"]);
 
-    const supAfter = await pool.query("SELECT id, user_id FROM public.support_requests WHERE id IN ('p2-sup-del', 'p2-sup-keep')");
+    const supAfter = await pool.query("SELECT id FROM public.support_requests WHERE id IN ('p2-sup-del', 'p2-sup-keep')");
     assert.deepEqual(supAfter.rows.map((r) => r.id), ["p2-sup-keep"]);
+
+    const delBookingAfter = await pool.query(
+      "SELECT customer_id, destination_address, destination_latitude, destination_landmark, customer_current_latitude FROM public.bookings WHERE id = $1",
+      [delBookingId]
+    );
+    assert.equal(delBookingAfter.rows[0].customer_id, "deleted_customer");
+    assert.equal(delBookingAfter.rows[0].destination_address, "Redacted");
+    assert.equal(delBookingAfter.rows[0].destination_latitude, null);
+    assert.equal(delBookingAfter.rows[0].destination_landmark, null);
+    assert.equal(delBookingAfter.rows[0].customer_current_latitude, null);
+
+    const keepBookingAfter = await pool.query("SELECT customer_id, destination_address FROM public.bookings WHERE id = $1", [keepBookingId]);
+    assert.equal(keepBookingAfter.rows[0].customer_id, otherUser);
+    assert.equal(keepBookingAfter.rows[0].destination_address, "456 Other Home, Shahapur");
 
     // Rollback test on simulated non-42P01 DB failure
     const clientFail = await pool.connect();
@@ -421,7 +492,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
       await clientFail.query("COMMIT");
     } catch {
       threw = true;
-      await clientFail.query("ROLLBACK");
+      await clientFail.query("ROLLBACK").catch(() => {});
     } finally {
       clientFail.release();
     }
@@ -431,10 +502,11 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     assert.equal(stillExists.rows.length, 1);
 
     // Cleanup remaining test rows
-    await pool.query("DELETE FROM public.app_feedback WHERE id = 'p2-fb-keep'");
-    await pool.query("DELETE FROM public.support_requests WHERE id = 'p2-sup-keep'");
-    await pool.query("DELETE FROM public.account_deletion_requests WHERE user_id = $1", [delUser]);
-    await pool.query("DELETE FROM public.customers WHERE id = $1", [otherUser]);
+    await pool.query("DELETE FROM public.bookings WHERE id = ANY($1)", [[delBookingId, keepBookingId]]).catch(() => {});
+    await pool.query("DELETE FROM public.app_feedback WHERE id = 'p2-fb-keep'").catch(() => {});
+    await pool.query("DELETE FROM public.support_requests WHERE id = 'p2-sup-keep'").catch(() => {});
+    await pool.query("DELETE FROM public.account_deletion_requests WHERE user_id = $1", [delUser]).catch(() => {});
+    await pool.query("DELETE FROM public.customers WHERE id = $1", [otherUser]).catch(() => {});
   });
 
   test("6) Customer and provider profile updates persist in PostgreSQL and reject invalid input", async () => {

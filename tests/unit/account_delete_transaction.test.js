@@ -52,7 +52,7 @@ describe("Batch R3 Task 1: /api/account/delete Transaction & Security Hardening"
 
     // Past bookings anonymization (never blocks or orphans)
     assert.ok(code.includes("UPDATE public.bookings"), "Must update past bookings");
-    assert.ok(code.includes("customer_name = 'Deleted Customer'"), "Must anonymize customer name");
+    assert.ok(code.includes("destination_address = 'Redacted'"), "Must anonymize customer destination address");
     assert.ok(code.includes("customer_id = 'deleted_customer'"), "Must anonymize customer id");
 
     // Candidate data and personal files
