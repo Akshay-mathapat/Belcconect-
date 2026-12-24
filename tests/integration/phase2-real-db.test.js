@@ -90,18 +90,18 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     await pool.query(
       `INSERT INTO public.service_providers
        (id, email, name, phone, verification_status, is_verified, is_available, account_status, weekly_schedule, unavailable_dates, special_hours)
-       VALUES ($1, 'p2-prov-a@test.local', 'Phase2 Prov A', '+919822222201', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb),
-              ($2, 'p2-prov-b@test.local', 'Phase2 Prov B', '+919822222202', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb),
-              ($3, 'p2-prov-leg@test.local', 'Phase2 Legacy Prov', '+919822222203', 'verified', TRUE, TRUE, 'active', NULL, '[]'::jsonb, '{}'::jsonb)
+       VALUES ($1, 'p2-prov-a@test.local', 'Phase2 Prov A', '+919822222201', 'verified', TRUE, TRUE, 'active', NULL, $4::text[], '{}'::jsonb),
+              ($2, 'p2-prov-b@test.local', 'Phase2 Prov B', '+919822222202', 'verified', TRUE, TRUE, 'active', NULL, $4::text[], '{}'::jsonb),
+              ($3, 'p2-prov-leg@test.local', 'Phase2 Legacy Prov', '+919822222203', 'verified', TRUE, TRUE, 'active', NULL, $4::text[], '{}'::jsonb)
        ON CONFLICT (id) DO UPDATE SET
          verification_status = EXCLUDED.verification_status,
          is_verified = EXCLUDED.is_verified,
          is_available = EXCLUDED.is_available,
          account_status = EXCLUDED.account_status,
          weekly_schedule = NULL,
-         unavailable_dates = '[]'::jsonb,
+         unavailable_dates = $4::text[],
          special_hours = '{}'::jsonb`,
-      [provA, provB, provLegacy]
+      [provA, provB, provLegacy, []]
     );
 
     await pool.query(
@@ -315,6 +315,15 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
     // Updating provA schedule to block 2027-02-16 must warn about existing booking without cancelling it
     const warnRes = await availabilityRoute.PUT(
       makeAuthRequest("http://localhost:3000/api/provider/availability", "PUT", provASessionToken, {
+        weeklySchedule: [
+          { day: "Mon", active: true, start: "09:00", end: "18:00", breakStart: "13:00", breakEnd: "14:00" },
+          { day: "Tue", active: true, start: "09:00", end: "18:00", breakStart: "13:00", breakEnd: "14:00" },
+          { day: "Wed", active: true, start: "09:00", end: "18:00", breakStart: "13:00", breakEnd: "14:00" },
+          { day: "Thu", active: true, start: "09:00", end: "18:00", breakStart: "13:00", breakEnd: "14:00" },
+          { day: "Fri", active: true, start: "09:00", end: "18:00", breakStart: "13:00", breakEnd: "14:00" },
+          { day: "Sat", active: true, start: "10:00", end: "16:00", breakStart: null, breakEnd: null },
+          { day: "Sun", active: false, start: "09:00", end: "18:00", breakStart: null, breakEnd: null },
+        ],
         unavailableDates: ["2027-02-15", "2027-02-16"],
       })
     );
