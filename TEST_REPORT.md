@@ -85,3 +85,11 @@
 ### Phase 4 Final Closure — Verified PostgreSQL Integration Results
 
 - **PostgreSQL Integration Regression (`belconnect_test`, Migrations 040, 041, 042 applied; Migration 031 held)**: **52/52 passed, 0 failed, 0 cancelled, 0 skipped** across **6 suites** (`phase1-booking-concurrency.test.js`, `phase1-real-db.test.js`, `phase2-auth.test.js`, `session-postgres.test.js`, `phase2-real-db.test.js`, `phase4-feedback-db.test.js`).
+
+---
+
+## Phase 5 Final Closure — Verified Combined Results
+
+- **Root Unit Tests**: **231/232 passed** (preserving `hardening.test.js:1314` Capacitor domain assertion).
+- **PostgreSQL Integration Tests (`belconnect_test`)**: **54/54 passed** across 7 suites.
+- **Combined Total**: **285/286 passed**.
