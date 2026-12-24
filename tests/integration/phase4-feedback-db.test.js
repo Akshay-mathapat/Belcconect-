@@ -35,6 +35,7 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
   const adminFeedbackRoute = require(path.join(rootDir, "frontend/src/app/api/admin/feedback/route.ts"));
   const adminFeedbackItemRoute = require(path.join(rootDir, "frontend/src/app/api/admin/feedback/[id]/route.ts"));
   const adminUsabilityRoute = require(path.join(rootDir, "frontend/src/app/api/admin/feedback/usability/route.ts"));
+  const adminAuthMeRoute = require(path.join(rootDir, "frontend/src/app/api/admin/auth/me/route.ts"));
   const accountDeletion = require(path.join(rootDir, "frontend/src/lib/accountDeletion.ts"));
 
   const P4_PREFIX = "p4_int_";
@@ -66,6 +67,7 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
     await pool.query("DELETE FROM public.app_feedback WHERE user_id = ANY($1)", [[userA, userB]]).catch(() => {});
     await pool.query("DELETE FROM public.usability_test_sessions WHERE tester_id = ANY($1)", [[userA, userB]]).catch(() => {});
     await pool.query("DELETE FROM public.sessions WHERE user_id = ANY($1)", [[userA, userB, adminUser]]).catch(() => {});
+    await pool.query("DELETE FROM public.admins WHERE id = $1", [adminUser]).catch(() => {});
 
     await pool.query(
       `INSERT INTO public.customers (id, email, name, phone, account_status)
@@ -73,6 +75,13 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
               ($2, 'p4-b@test.local', 'Phase4 User B', '+919855555502', 'active')
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, account_status = 'active'`,
       [userA, userB]
+    );
+
+    await pool.query(
+      `INSERT INTO public.admins (id, email, password_hash)
+       VALUES ($1, 'p4-admin@test.local', '$argon2id$v=19$m=65536,t=3,p=1$mocked$mocked')
+       ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`,
+      [adminUser]
     );
 
     const queryRunner = (sql, params = []) => pool.query(sql, params);
@@ -87,6 +96,7 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
     await pool.query("DELETE FROM public.sessions WHERE user_id = ANY($1)", [[userA, userB, adminUser]]).catch(() => {});
     await pool.query("DELETE FROM public.account_deletion_requests WHERE user_id = ANY($1)", [[userA, userB]]).catch(() => {});
     await pool.query("DELETE FROM public.customers WHERE id = ANY($1)", [[userA, userB]]).catch(() => {});
+    await pool.query("DELETE FROM public.admins WHERE id = $1", [adminUser]).catch(() => {});
     await pool.end();
   });
 
@@ -149,6 +159,13 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
   });
 
   test("3) Admin authorization, issue lifecycle (resolve & reopen), internal notes isolation, and CSV export", async () => {
+    // Verify admin auth chain via /api/admin/auth/me first
+    const adminMeRes = await adminAuthMeRoute.GET(
+      makeAdminReq("http://localhost:3000/api/admin/auth/me", "GET", tokenAdmin)
+    );
+    const adminMeText = await adminMeRes.text();
+    assert.equal(adminMeRes.status, 200, `Admin auth/me failed (${adminMeRes.status}): ${adminMeText}`);
+
     // Regular user cannot access admin feedback API
     const nonAdmin = await adminFeedbackRoute.GET(
       makeReq("http://localhost:3000/api/admin/feedback", "GET", tokenA)
@@ -159,8 +176,9 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
     const adminListRes = await adminFeedbackRoute.GET(
       makeAdminReq("http://localhost:3000/api/admin/feedback?module=booking&status=new", "GET", tokenAdmin)
     );
-    assert.equal(adminListRes.status, 200);
-    const adminList = await adminListRes.json();
+    const adminListText = await adminListRes.text();
+    assert.equal(adminListRes.status, 200, `Admin feedback GET failed (${adminListRes.status}): ${adminListText}`);
+    const adminList = JSON.parse(adminListText);
     const target = adminList.items.find((i) => i.user_id === userA);
     assert.ok(target);
 
@@ -221,7 +239,8 @@ suite("Phase 4 Real PostgreSQL Feedback & Experience Integration Tests", () => {
     const adminUtRes = await adminUsabilityRoute.GET(
       makeAdminReq("http://localhost:3000/api/admin/feedback/usability", "GET", tokenAdmin)
     );
-    assert.equal(adminUtRes.status, 200);
+    const adminUtText = await adminUtRes.text();
+    assert.equal(adminUtRes.status, 200, `Admin usability GET failed (${adminUtRes.status}): ${adminUtText}`);
     const nonAdminUtRes = await adminUsabilityRoute.GET(
       makeReq("http://localhost:3000/api/admin/feedback/usability", "GET", tokenA)
     );
