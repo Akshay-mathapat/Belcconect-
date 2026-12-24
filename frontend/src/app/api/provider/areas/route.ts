@@ -46,9 +46,9 @@ export async function GET(request: Request) {
       servesAllAreas: Boolean(provRes.rows[0].serves_all_areas),
       areaSlugs: areasRes.rows.map((r: any) => r.slug)
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching provider areas:", error);
-    return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
 
@@ -160,16 +160,20 @@ async function handleUpdateProviderAreas(request: Request) {
     } finally {
       client.release();
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error updating provider areas:", error);
-    return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
+  const csrfError = await assertCsrfOrigin(request);
+  if (csrfError) return csrfError;
   return handleUpdateProviderAreas(request);
 }
 
 export async function PATCH(request: Request) {
+  const csrfError = await assertCsrfOrigin(request);
+  if (csrfError) return csrfError;
   return handleUpdateProviderAreas(request);
 }

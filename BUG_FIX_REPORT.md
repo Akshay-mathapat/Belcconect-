@@ -58,3 +58,11 @@
 2. **`AUD-005` (`041_provider_schedules.sql`, `frontend/src/lib/providerSchedule.ts`, `/api/provider/availability`, `/api/bookings`, `useProviderStore.ts`, `provider/availability/page.tsx`)**: Persisted weekly hours, breaks, unavailable dates, and special date hours in PostgreSQL; enforced schedule validation during transactional booking creation while keeping `NULL`-schedule providers bookable.
 3. **`AUD-007` (`frontend/src/lib/accountDeletion.ts`)**: Added `purgeFeedbackAndSupportForUser(client, userId)` using `SAVEPOINT`s across `customer`, `service_provider`, and `job_provider` deletion paths.
 4. **`AUD-008` (`/api/auth/sync`, `useAuthStore.ts`, `account/page.tsx`, `provider/profile/page.tsx`, `useProviderStore.ts`, `HelpPanel.tsx`)**: Made profile saves await server confirmation before showing success or mutating store state; removed demo `initialConversations` and invented employer support contacts; wired employer support actions to `/jobprovider/messages`, `/support`, and `/help`.
+
+---
+
+## Phase 5 Bug Fixes
+
+1. **`SEC-001` (`frontend/src/app/api/areas/zero-results/route.ts`)**: Added `assertCsrfOrigin(request)` at the start of `POST` and sanitized `500` error response.
+2. **`SEC-002` (`frontend/src/app/api/provider/areas/route.ts`)**: Added direct `assertCsrfOrigin(request)` calls in `PUT`/`PATCH` and sanitized `500` error responses in `GET`/`PUT`/`PATCH`.
+3. **`FEEDBACK-ADMIN-USABILITY` (`frontend/src/app/api/admin/feedback/usability/route.ts`, `AdminFeedbackPanel.tsx`)**: Added `/api/admin/feedback/usability` so admin sessions (`__Host-admin_session`) can read usability test sessions cleanly.

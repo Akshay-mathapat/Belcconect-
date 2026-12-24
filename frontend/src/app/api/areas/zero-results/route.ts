@@ -1,3 +1,4 @@
+import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rateLimit";
@@ -8,6 +9,9 @@ import { checkRateLimit } from "@/lib/rateLimit";
  * Stores no user_id and no free-text search queries. Rate-limited per IP.
  */
 export async function POST(request: Request) {
+  const csrfError = await assertCsrfOrigin(request);
+  if (csrfError) return csrfError;
+
   const rl = await checkRateLimit(request, 30, 60 * 1000, "area_zero_results");
   if (!rl.isAllowed) {
     return (
@@ -49,10 +53,10 @@ export async function POST(request: Request) {
     );
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error recording zero-result area search:", error);
     return NextResponse.json(
-      { error: error.message || "Internal Server Error" },
+      { error: "Internal Server Error" },
       { status: 500 }
     );
   }

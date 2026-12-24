@@ -17,3 +17,8 @@
 ## Translation Accessibility (4 Languages)
 
 - `en.json` (865 keys), `hi.json` (865 keys), `kn.json` (865 keys), `mr.json` (865 keys): **100% key parity**, 0 empty strings.
+
+### Phase 5 Cross-Browser & Theme Accessibility
+
+- **Chromium, Firefox, WebKit**: `0` `pageerror`s across navigation, back/forward, and refresh.
+- **Light & Dark Themes (`/feedback`)**: `0` errors in both color schemes.

@@ -35,3 +35,12 @@
 - **`AUD-005` Schedule Authorization**: `GET` and `PUT /api/provider/availability` enforce authenticated provider ownership; booking slot validation runs inside the `pg_advisory_xact_lock` transaction in `/api/bookings`.
 - **`AUD-007` Deletion Isolation**: `purgeFeedbackAndSupportForUser` restricts deletions to `WHERE user_id = $1` inside the atomic account deletion transaction.
 - **`AUD-008` Input & State Integrity**: `/api/auth/sync` validates `name` length (`>= 2` chars) and phone format; `useAuthStore.updateProfile` no longer mutates local state optimistically when the server rejects an update.
+
+---
+
+## Phase 5 Security Audit Update
+
+- **CSRF Write Route Audit (`scripts/audit-csrf-write-routes.js`)**: Discovered and fixed 3 missing `assertCsrfOrigin(request)` calls (`/api/areas/zero-results` `POST`, `/api/provider/areas` `PUT`/`PATCH`) and sanitized `500` error messages. **67/67 write route files now pass**.
+- **Security Headers (`127.0.0.1:3097`)**: `Content-Security-Policy` present, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- **Dependency Audit (`npm audit --omit=dev --audit-level=high`)**: Backend `0` vulnerabilities; Frontend `10` transitive vulnerabilities (6 moderate `glob`/`minimatch` in `@google-cloud/firestore-api`, 4 high `zod <4.6.6` in `@vercel/blob@2.x` requiring breaking `@vercel/blob@3.0.1` upgrade).
+- **Database SSL**: `DATABASE_CA_CERT` support is verified in `db.ts`; production CA certificate configuration remains pending.

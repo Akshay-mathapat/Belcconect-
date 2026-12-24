@@ -36,3 +36,8 @@
 - Run 2: `fcpMs=244ms`, `lcpMs=244ms`, `domContentLoadedMs=55ms`
 - Run 3: `fcpMs=420ms`, `lcpMs=420ms`, `domContentLoadedMs=400ms`
 - **Median**: `fcpMs=420ms`, `lcpMs=420ms`, `domContentLoadedMs=400ms` (confirming the single `872ms` reading was cold-run variance).
+
+### Phase 5 Cross-Browser & Under-Load Performance Notes
+
+- **Idle 3-Run Median on `/`**: `fcpMs=420ms`, `lcpMs=420ms`, `domContentLoadedMs=400ms`.
+- **Concurrent Under-Load (`100` `k6` VUs on same local process)**: `/` `fcpMs=1572ms`, `lcpMs=2040ms`; `/services` `fcpMs=284ms`, `lcpMs=900ms`.

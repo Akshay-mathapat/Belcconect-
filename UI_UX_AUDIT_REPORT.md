@@ -35,3 +35,8 @@
 
 - **80px Overflow Root Cause Resolved**: [LeftBrandPanel.tsx](file:///C:/BELCONNECT/belconnectt/frontend/src/components/auth/LeftBrandPanel.tsx) had `overflow-hidden` without `relative`, causing its `-mr-20` (`80px`) decorative blur circle to overflow the viewport on `/auth` (and redirected `/provider/calendar` & `/provider/availability`) at `768px+`. Added `relative` to `<aside>`.
 - **3-Run Median Performance on `/`**: `fcpMs: 420ms`, `lcpMs: 420ms`, `domContentLoadedMs: 400ms` (improved over `684ms` baseline).
+
+### Phase 5 8-Width Responsive & Cross-Browser Verification
+
+- Verified `320px`, `360px`, `390px`, `414px`, `768px`, `1024px`, `1280px`, `1440px` across `/`, `/services`, `/auth`, `/jobs`, `/feedback`, `/help`, `/admin` (`56/56` viewport checks): **`0` horizontal overflow failures**.
+- Verified Chromium, Firefox, and WebKit navigation/back/forward/reload: **`0` `pageerror`s**.
