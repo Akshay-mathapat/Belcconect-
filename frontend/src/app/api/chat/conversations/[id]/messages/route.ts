@@ -4,6 +4,7 @@ import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { sendPushToUser } from "@/lib/pushNotifications";
 import { getInternalApiSecret } from "@/lib/internalSecret";
+import { getSignalingUrl } from "@/lib/signalingUrl";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -171,13 +172,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     // Trigger background socket broadcast to signaling server
     try {
-      const signalingPort = process.env.SIGNALING_PORT || 4001;
+      const signalingUrl = getSignalingUrl();
       // DO NOT FALL BACK TO ANY DEFAULT VALUE, EMPTY STRING INCLUDED, FOR A SECRET USED IN AN AUTHORIZATION OR SIGNATURE CHECK — FAIL STARTUP INSTEAD.
       const internalSecret = getInternalApiSecret();
       if ((!internalSecret || internalSecret.length < 32) && typeof window === "undefined") {
         throw new Error("FATAL: INTERNAL_API_SECRET (or SIGNALING_INTERNAL_SECRET) environment variable is missing or shorter than 32 characters.");
       }
-      fetch(`http://127.0.0.1:${signalingPort}/api/chat/broadcast`, {
+      fetch(`${signalingUrl}/api/chat/broadcast`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -298,12 +299,12 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     // Best-effort realtime notification.
     // PostgreSQL remains authoritative for deletion.
     try {
-      const signalingPort = process.env.SIGNALING_PORT || 4001;
+      const signalingUrl = getSignalingUrl();
       const internalSecret = getInternalApiSecret();
 
       if (internalSecret) {
         fetch(
-          `http://127.0.0.1:${signalingPort}/api/chat/broadcast`,
+          `${signalingUrl}/api/chat/broadcast`,
           {
             method: "POST",
             headers: {

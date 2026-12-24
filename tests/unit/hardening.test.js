@@ -13,6 +13,9 @@ if (!process.env.JWT_SECRET && typeof process.loadEnvFile === "function") {
     try { process.loadEnvFile("frontend/.env.local"); } catch (_) {}
   }
 }
+// Block unit tests from ever connecting to remote/production databases
+process.env.BELCONNECT_TEST_MODE = "1";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "postgresql://postgres:postgres@127.0.0.1:5432/belconnect_test";
 
 // Dynamic import of TypeScript rateLimitCore (native Node.js v24 strip-types support)
 let rateLimitCorePromise = null;

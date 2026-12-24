@@ -36,6 +36,12 @@ export async function POST(request: Request) {
         if (matches && matches.length === 3) {
           const contentType = matches[1];
           const buffer = Buffer.from(matches[2], "base64");
+          if (buffer.length > 4 * 1024 * 1024) {
+            return NextResponse.json(
+              { error: "Selfie image exceeds the 4MB limit. Please capture or upload a smaller photo." },
+              { status: 400 }
+            );
+          }
           const safeUserId = providerId.replace(/[^a-zA-Z0-9_-]/g, "_");
           const blobPathname = `kyc-selfies/${safeUserId}/selfie-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.png`;
 

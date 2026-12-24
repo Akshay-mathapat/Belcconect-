@@ -23,6 +23,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore, getStoredAuthToken } from "@/store/useAuthStore";
 import { useProviderStore } from "@/store/useProviderStore";
+import { compressDocumentImageForUpload, MAX_SERVER_UPLOAD_BYTES } from "@/lib/imageCompression";
 import { authFetch } from "@/lib/authFetch";
 
 const GOVT_DOC_TYPES = [
@@ -105,17 +106,25 @@ export default function ProviderKycPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setFeedback({ message: "Selected file exceeds 10MB limit. Please upload a smaller image or PDF.", isError: true });
-      return;
-    }
-
     setUploadingFile(true);
     setDocumentFileName(file.name);
 
     try {
+      const preparedFile = await compressDocumentImageForUpload(file);
+      if (preparedFile.size > MAX_SERVER_UPLOAD_BYTES) {
+        setFeedback({
+          message:
+            file.type === "application/pdf"
+              ? "PDF exceeds the 4MB upload limit. Please upload a smaller PDF (under 4MB) or a clear photo of your document."
+              : "Selected file exceeds the 4MB upload limit. Please upload a smaller image or PDF.",
+          isError: true
+        });
+        setUploadingFile(false);
+        return;
+      }
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
       formData.append("category", "kyc");
 
       const token = currentUser?.token || getStoredAuthToken();
@@ -123,7 +132,7 @@ export default function ProviderKycPage() {
       if (token) headers["Authorization"] = `Bearer ${token}`;
       if (currentUser?.id) headers["x-user-id"] = currentUser.id;
 
-      const uploadRes = await authFetch("/api/attachments", {
+      const uploadRes = await authFetch("/api/upload", {
         method: "POST",
         headers,
         body: formData
@@ -136,6 +145,12 @@ export default function ProviderKycPage() {
           setUploadingFile(false);
           return;
         }
+      }
+
+      if (preparedFile.size > 2.5 * 1024 * 1024) {
+        setFeedback({ message: "Upload failed and file is too large for inline fallback. Please use a file under 2.5MB.", isError: true });
+        setUploadingFile(false);
+        return;
       }
 
       // Fallback: Read as base64 data URL
@@ -549,7 +564,7 @@ export default function ProviderKycPage() {
                   <span>Upload Document Photo / Scan (Front Side)</span>
                   <span className="text-rose-500">*</span>
                 </span>
-                <span className="text-[11px] font-normal text-muted-foreground">JPG, PNG, WEBP or PDF (Max 10MB)</span>
+                <span className="text-[11px] font-normal text-muted-foreground">JPG, PNG, WEBP or PDF (Max 4MB)</span>
               </label>
 
               <input

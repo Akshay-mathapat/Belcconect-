@@ -29,9 +29,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
     }
 
-    // Validate size (limit to 10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      return NextResponse.json({ error: "File size exceeds 10MB limit" }, { status: 400 });
+    // Validate size (limit to 4MB so multipart requests stay under Vercel's ~4.5MB body limit)
+    const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { error: "File size exceeds 4MB limit. Please compress the image or upload a smaller file." },
+        { status: 400 }
+      );
     }
 
     // Validate mime type (allow images and PDFs)

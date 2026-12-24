@@ -8,6 +8,9 @@ if (!process.env.JWT_SECRET && typeof process.loadEnvFile === "function") {
     process.loadEnvFile(path.resolve(__dirname, "../../.env"));
   } catch (_) {}
 }
+// Block unit tests from ever connecting to remote/production databases
+process.env.BELCONNECT_TEST_MODE = "1";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "postgresql://postgres:postgres@127.0.0.1:5432/belconnect_test";
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   process.env.JWT_SECRET = "test_jwt_secret_must_be_at_least_32_characters_long_super_secure!";
 }

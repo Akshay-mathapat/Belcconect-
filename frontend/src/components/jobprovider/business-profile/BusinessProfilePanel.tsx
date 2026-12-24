@@ -6,6 +6,7 @@ import { Upload, MapPin, Globe, Mail, Phone, BadgeCheck, Loader2, Building2, Che
 import { useTranslation } from "@/lib/i18n";
 import { getAuthToken } from "@/lib/clientAuth";
 import { panelVariants } from "../uiTokens";
+import { compressImageForUpload, MAX_SERVER_UPLOAD_BYTES } from "@/lib/imageCompression";
 
 export function BusinessProfilePanel() {
   const { t } = useTranslation();
@@ -82,18 +83,20 @@ export function BusinessProfilePanel() {
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError("Image file size must be less than 10MB");
-      return;
-    }
-
     setUploadError(null);
     setUploadingLogo(true);
 
     try {
+      const preparedFile = await compressImageForUpload(file);
+      if (preparedFile.size > MAX_SERVER_UPLOAD_BYTES) {
+        setUploadError("Image file size must be less than 4MB after compression");
+        setUploadingLogo(false);
+        return;
+      }
+
       const token = getAuthToken();
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
 
       const res = await fetch("/api/upload", {
         method: "POST",

@@ -18,6 +18,7 @@ import {
 import { EkycStepperHeader } from "@/components/provider/ekyc/EkycStepperHeader";
 import { useAuthStore, getStoredAuthToken } from "@/store/useAuthStore";
 import { authFetch } from "@/lib/authFetch";
+import { compressDocumentImageForUpload, MAX_SERVER_UPLOAD_BYTES } from "@/lib/imageCompression";
 
 export default function EkycSelfiePage() {
   const router = useRouter();
@@ -122,7 +123,7 @@ export default function EkycSelfiePage() {
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    const dataUrl = canvas.toDataURL("image/png", 0.92);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
     setCapturedPhoto(dataUrl);
     stopCamera();
   };
@@ -133,15 +134,21 @@ export default function EkycSelfiePage() {
   };
 
   // Fallback file capture for devices without web camera stream
-  const handleFileFallback = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileFallback = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const preparedFile = await compressDocumentImageForUpload(file);
+    if (preparedFile.size > MAX_SERVER_UPLOAD_BYTES) {
+      setErrorMessage("Selected selfie image exceeds the 4MB limit. Please choose a smaller photo.");
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (event) => {
       setCapturedPhoto(event.target?.result as string);
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(preparedFile);
   };
 
   // Submit selfie to backend

@@ -18,6 +18,7 @@ import {
 import { EkycStepperHeader } from "@/components/provider/ekyc/EkycStepperHeader";
 import { useAuthStore, getStoredAuthToken } from "@/store/useAuthStore";
 import { authFetch } from "@/lib/authFetch";
+import { compressDocumentImageForUpload, MAX_SERVER_UPLOAD_BYTES } from "@/lib/imageCompression";
 
 export default function EkycDocumentPage() {
   const router = useRouter();
@@ -86,25 +87,31 @@ export default function EkycDocumentPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage("Selected file exceeds 10MB limit. Please upload a smaller image or PDF.");
-      return;
-    }
-
     setUploading(true);
     setFileName(file.name);
     setErrorMessage("");
 
     try {
+      const preparedFile = await compressDocumentImageForUpload(file);
+      if (preparedFile.size > MAX_SERVER_UPLOAD_BYTES) {
+        setErrorMessage(
+          file.type === "application/pdf"
+            ? "PDF exceeds the 4MB upload limit. Please upload a smaller PDF (under 4MB) or a clear photo of your document."
+            : "Selected file exceeds the 4MB upload limit. Please upload a smaller image or PDF."
+        );
+        setUploading(false);
+        return;
+      }
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
       formData.append("category", "kyc");
 
       const token = currentUser?.token || getStoredAuthToken();
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await authFetch("/api/attachments", {
+      const res = await authFetch("/api/upload", {
         method: "POST",
         headers,
         body: formData
@@ -119,20 +126,22 @@ export default function EkycDocumentPage() {
         }
       }
 
+      if (preparedFile.size > 2.5 * 1024 * 1024) {
+        setErrorMessage("Upload failed and file is too large for inline fallback. Please use a file under 2.5MB.");
+        setUploading(false);
+        return;
+      }
+
       // Fallback: Read as base64 data URI
       const reader = new FileReader();
       reader.onload = (event) => {
         setDocumentPhoto(event.target?.result as string);
         setUploading(false);
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(preparedFile);
     } catch {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setDocumentPhoto(event.target?.result as string);
-        setUploading(false);
-      };
-      reader.readAsDataURL(file);
+      setErrorMessage("Failed to upload document. Please try again.");
+      setUploading(false);
     }
   };
 
@@ -265,7 +274,7 @@ export default function EkycDocumentPage() {
               <span>{documentType} Front Side Photo or Scan</span>
               <span className="text-rose-500">*</span>
             </span>
-            <span className="text-[11px] font-normal text-muted-foreground">JPG, PNG, PDF (Max 10MB)</span>
+            <span className="text-[11px] font-normal text-muted-foreground">JPG, PNG, PDF (Max 4MB)</span>
           </label>
 
           <input

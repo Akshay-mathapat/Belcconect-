@@ -7,7 +7,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4 MB (safe under Vercel ~4.5 MB body limit)
 
 function getFileExtension(filename: string, mime: string): string {
   const ext = filename.split(".").pop()?.toLowerCase();

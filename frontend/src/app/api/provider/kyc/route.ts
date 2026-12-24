@@ -182,6 +182,12 @@ export async function POST(request: Request) {
         if (matches && matches.length === 3) {
           const contentType = matches[1];
           const buffer = Buffer.from(matches[2], "base64");
+          if (buffer.length > 4 * 1024 * 1024) {
+            return NextResponse.json(
+              { error: "Uploaded KYC document exceeds the 4MB limit. Please upload a smaller image or PDF." },
+              { status: 400 }
+            );
+          }
           const safeUserId = providerId.replace(/[^a-zA-Z0-9_-]/g, "_");
           const ext = contentType.includes("pdf") ? "pdf" : "png";
           const blobPathname = `kyc-documents/${safeUserId}/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;

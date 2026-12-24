@@ -3,6 +3,7 @@
 import { useState, FormEvent, KeyboardEvent, useRef, ChangeEvent } from "react";
 import { Paperclip, Send, MapPin, Loader2 } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
+import { compressImageForUpload, MAX_SERVER_UPLOAD_BYTES } from "@/lib/imageCompression";
 
 interface ChatInputProps {
   onSendMessage: (text: string, mediaUrl?: string, locationUrl?: string, latitude?: number, longitude?: number) => void;
@@ -88,8 +89,12 @@ export default function ChatInput({ onSendMessage, onTypingStart, onTypingStop }
 
     try {
       setUploading(true);
+      const preparedFile = await compressImageForUpload(file);
+      if (preparedFile.size > MAX_SERVER_UPLOAD_BYTES) {
+        throw new Error("File size exceeds 4MB limit. Please choose a smaller file.");
+      }
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
 
       const res = await fetch("/api/upload", { method: "POST", body: formData });
       if (!res.ok) {
@@ -98,7 +103,7 @@ export default function ChatInput({ onSendMessage, onTypingStart, onTypingStop }
       }
 
       const data = await res.json();
-      onSendMessage(file.type.startsWith("image/") ? "📷 Photo Attachment" : `📄 File: ${file.name}`, data.url);
+      onSendMessage(preparedFile.type.startsWith("image/") ? "📷 Photo Attachment" : `📄 File: ${preparedFile.name}`, data.url);
     } catch (err: any) {
       alert(err.message || "Failed to upload file.");
     } finally {
