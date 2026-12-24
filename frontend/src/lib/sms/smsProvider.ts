@@ -1,4 +1,4 @@
-import { SmsProvider, SmsSendOptions, SmsSendResult } from "./types";
+import type { SmsProvider, SmsSendOptions, SmsSendResult } from "./types";
 import { maskPhoneNumber } from "./phoneUtils";
 
 /**

@@ -22,6 +22,13 @@ suite("Phase 5 Authenticated E2E Workflows (Real PostgreSQL)", () => {
   }
 
   process.env.DATABASE_URL = guard.url;
+  // Guarantee integration tests never dispatch real SMS or push notifications
+  process.env.SMS_ENABLED = "false";
+  process.env.SMS_PROVIDER = "dev";
+  process.env.VAPID_PUBLIC_KEY = "";
+  process.env.VAPID_PRIVATE_KEY = "";
+  process.env.FIREBASE_SERVICE_ACCOUNT_KEY = "";
+  process.env.FCM_SERVER_KEY = "";
 
   const pool = new Pool({
     connectionString: guard.url,

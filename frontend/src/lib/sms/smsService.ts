@@ -1,7 +1,7 @@
 import { query } from "@/lib/db";
 import { getSmsProvider } from "./smsProvider";
 import { normalizeIndianPhone, maskPhoneNumber } from "./phoneUtils";
-import { BookingSmsDetails } from "./types";
+import type { BookingSmsDetails } from "./types";
 
 const MAX_SMS_ATTEMPTS = 3;
 
