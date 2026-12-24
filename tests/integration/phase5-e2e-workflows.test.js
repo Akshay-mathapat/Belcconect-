@@ -119,37 +119,83 @@ suite("Phase 5 Authenticated E2E Workflows (Real PostgreSQL)", () => {
     await pool.end();
   });
 
-  test("1) Customer booking -> Provider accept -> Complete -> Customer voluntary feedback -> Admin analytics", async () => {
-    // Customer creates booking
+  function getFutureIstDate(daysAhead = 3) {
+    const future = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(future);
+  }
+
+  test("1) Customer booking -> Full lifecycle (Accepted -> OnTheWay -> Arrived -> Started -> Completed) -> Feedback -> Admin analytics", async () => {
+    const bookingDate = getFutureIstDate(3);
+
+    // 1. Customer creates booking
     const createRes = await bookingsRoute.POST(
       makeReq("http://localhost:3000/api/bookings", "POST", custToken, {
         providerId: provId,
         serviceName: "AC Service",
         category: "AC Repair",
-        date: "2027-05-12",
+        date: bookingDate,
         time: "10:00 AM - 11:00 AM",
         workDescription: "E2E AC service check",
         address: "Tilakwadi, Belagavi",
       })
     );
-    assert.equal(createRes.status, 200);
-    const { booking } = await createRes.json();
+    const createText = await createRes.text();
+    assert.equal(createRes.status, 200, `Create booking failed (${createRes.status}): ${createText}`);
+    const { booking } = JSON.parse(createText);
     assert.ok(booking?.id);
 
-    // Provider accepts and completes booking
+    const createdDb = await pool.query("SELECT status FROM public.bookings WHERE id = $1", [booking.id]);
+    assert.ok(["Pending", "Requested"].includes(createdDb.rows[0]?.status));
+
+    // 2. Provider accepts booking
     const accRes = await bookingIdRoute.PATCH(
       makeReq(`http://localhost:3000/api/bookings/${booking.id}`, "PATCH", provToken, { status: "Accepted" }),
       { params: Promise.resolve({ id: booking.id }) }
     );
-    assert.equal(accRes.status, 200);
+    const accText = await accRes.text();
+    assert.equal(accRes.status, 200, `Accept failed (${accRes.status}): ${accText}`);
+    const accDb = await pool.query("SELECT status, accepted_at FROM public.bookings WHERE id = $1", [booking.id]);
+    assert.equal(accDb.rows[0].status, "Accepted");
+    assert.ok(accDb.rows[0].accepted_at, "accepted_at must be persisted");
 
-    const compRes = await bookingIdRoute.PATCH(
+    // Negative regression: skipping lifecycle stages (Accepted -> Completed) must be rejected (400) and leave DB unchanged
+    const skipRes = await bookingIdRoute.PATCH(
       makeReq(`http://localhost:3000/api/bookings/${booking.id}`, "PATCH", provToken, { status: "Completed" }),
       { params: Promise.resolve({ id: booking.id }) }
     );
-    assert.equal(compRes.status, 200);
+    assert.equal(skipRes.status, 400, "Direct Accepted -> Completed transition must be rejected");
+    const afterSkipDb = await pool.query("SELECT status FROM public.bookings WHERE id = $1", [booking.id]);
+    assert.equal(afterSkipDb.rows[0].status, "Accepted", "Skipped transition must not alter booking status");
 
-    // Customer submits voluntary feedback
+    // 3. OnTheWay -> Arrived -> Started -> Completed
+    for (const [nextStatus, tsCol] of [
+      ["OnTheWay", null],
+      ["Arrived", "arrived_at"],
+      ["Started", "started_at"],
+      ["Completed", "completed_at"],
+    ]) {
+      const stepRes = await bookingIdRoute.PATCH(
+        makeReq(`http://localhost:3000/api/bookings/${booking.id}`, "PATCH", provToken, { status: nextStatus }),
+        { params: Promise.resolve({ id: booking.id }) }
+      );
+      const stepText = await stepRes.text();
+      assert.equal(stepRes.status, 200, `Transition to ${nextStatus} failed (${stepRes.status}): ${stepText}`);
+      const stepDb = await pool.query(
+        `SELECT status${tsCol ? `, ${tsCol}` : ""} FROM public.bookings WHERE id = $1`,
+        [booking.id]
+      );
+      assert.equal(stepDb.rows[0].status, nextStatus);
+      if (tsCol) {
+        assert.ok(stepDb.rows[0][tsCol], `${tsCol} must be persisted on ${nextStatus}`);
+      }
+    }
+
+    // 4. Customer submits voluntary feedback
     const fbRes = await feedbackRoute.POST(
       makeReq("http://localhost:3000/api/feedback", "POST", custToken, {
         category: "booking_flow",
@@ -158,14 +204,16 @@ suite("Phase 5 Authenticated E2E Workflows (Real PostgreSQL)", () => {
         message: "Smooth end-to-end AC booking",
       })
     );
-    assert.equal(fbRes.status, 200);
+    const fbText = await fbRes.text();
+    assert.equal(fbRes.status, 200, `Feedback POST failed (${fbRes.status}): ${fbText}`);
 
-    // Admin views analytics via __Host-admin_session
+    // 5. Admin views analytics via __Host-admin_session
     const adminRes = await adminFeedbackRoute.GET(
       makeReq("http://localhost:3000/api/admin/feedback", "GET", adminToken, undefined, "__Host-admin_session")
     );
-    assert.equal(adminRes.status, 200);
-    const adminBody = await adminRes.json();
+    const adminText = await adminRes.text();
+    assert.equal(adminRes.status, 200, `Admin analytics GET failed (${adminRes.status}): ${adminText}`);
+    const adminBody = JSON.parse(adminText);
     assert.ok(adminBody.summary.totalSubmissions >= 1);
   });
 
