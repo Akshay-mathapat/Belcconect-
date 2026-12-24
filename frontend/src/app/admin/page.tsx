@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { AdminFeedbackPanel } from "@/components/admin/AdminFeedbackPanel";
 import {
   ShieldCheck,
   ShieldAlert,
@@ -68,7 +69,7 @@ export default function AdminPage() {
   const [adminUser, setAdminUser] = useState<{ id: string; email: string } | null>(null);
 
   // Section switcher
-  const [adminSection, setAdminSection] = useState<"providers" | "deletions">("providers");
+  const [adminSection, setAdminSection] = useState<"providers" | "deletions" | "feedback">("providers");
 
   // Login form state
   const [email, setEmail] = useState("");
@@ -600,6 +601,18 @@ export default function AdminPage() {
               </span>
             )}
           </button>
+
+          <button
+            onClick={() => setAdminSection("feedback")}
+            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              adminSection === "feedback"
+                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20"
+                : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            <Eye className="w-4 h-4" />
+            <span>Experience &amp; Feedback</span>
+          </button>
         </div>
 
         {/* SECTION 1: PROVIDER KYC APPROVALS */}
@@ -1000,6 +1013,9 @@ export default function AdminPage() {
             )}
           </>
         )}
+
+        {/* SECTION 3: EXPERIENCE & FEEDBACK MANAGEMENT */}
+        {adminSection === "feedback" && <AdminFeedbackPanel />}
       </main>
 
       {/* PROVIDER APPROVAL MODAL (REQUIRES VERIFICATION NOTE) */}

@@ -30,3 +30,8 @@
   - `phase3_before_home_mobile.png` / `phase3_after_home_mobile.png`
   - `phase3_before_services_mobile.png` / `phase3_after_services_mobile.png`
   - `phase3_before_auth_mobile.png` / `phase3_after_auth_mobile.png`
+
+### Part A Final Phase 3 Verification Update
+
+- **80px Overflow Root Cause Resolved**: [LeftBrandPanel.tsx](file:///C:/BELCONNECT/belconnectt/frontend/src/components/auth/LeftBrandPanel.tsx) had `overflow-hidden` without `relative`, causing its `-mr-20` (`80px`) decorative blur circle to overflow the viewport on `/auth` (and redirected `/provider/calendar` & `/provider/availability`) at `768px+`. Added `relative` to `<aside>`.
+- **3-Run Median Performance on `/`**: `fcpMs: 420ms`, `lcpMs: 420ms`, `domContentLoadedMs: 400ms` (improved over `684ms` baseline).

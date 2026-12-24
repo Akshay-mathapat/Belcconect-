@@ -24,6 +24,10 @@ export async function purgeFeedbackAndSupportForUser(
       savepoint: "sp_del_support_requests",
       sql: "DELETE FROM public.support_requests WHERE user_id = $1",
     },
+    {
+      savepoint: "sp_del_usability_sessions",
+      sql: "DELETE FROM public.usability_test_sessions WHERE tester_id = $1",
+    },
   ];
 
   for (const { savepoint, sql } of statements) {

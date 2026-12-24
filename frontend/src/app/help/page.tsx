@@ -4,6 +4,7 @@ import Footer from "@/components/sections/Footer";
 import { Search, MessageSquare, HelpCircle } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
+import { ContextualFeedbackBanner } from "@/components/feedback/ContextualFeedbackBanner";
 
 export default function HelpPage() {
   const [search, setSearch] = useState("");
@@ -121,6 +122,10 @@ export default function HelpPage() {
                   No help articles found matching &ldquo;{search}&rdquo;.
                 </p>
               )}
+            </div>
+
+            <div className="mt-8">
+              <ContextualFeedbackBanner module="general" promptText="Was this help center useful? Share voluntary feedback to improve BelConnect." />
             </div>
           </div>
         </div>

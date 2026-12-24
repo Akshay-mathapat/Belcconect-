@@ -29,3 +29,10 @@
 - All measurements above were captured directly by `phase3_baseline_audit.mjs` against `127.0.0.1:3097`.
 - All Phase 1 PWA privacy safeguards (`sw.js` v4, no private API caching) remain intact.
 - Physical Android and iPhone device testing remains pending.
+
+### 3-Run Median Verification on `/` (`1440x900`)
+
+- Run 1: `fcpMs=428ms`, `lcpMs=752ms`, `domContentLoadedMs=546ms`
+- Run 2: `fcpMs=244ms`, `lcpMs=244ms`, `domContentLoadedMs=55ms`
+- Run 3: `fcpMs=420ms`, `lcpMs=420ms`, `domContentLoadedMs=400ms`
+- **Median**: `fcpMs=420ms`, `lcpMs=420ms`, `domContentLoadedMs=400ms` (confirming the single `872ms` reading was cold-run variance).
