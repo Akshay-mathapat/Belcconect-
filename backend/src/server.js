@@ -713,24 +713,35 @@ if (targetRooms.length > 0) {
     }
   });
 
+  async function verifyConversationParticipant(conversationId, actorUserId) {
+    if (!conversationId || !actorUserId) {
+      return { ok: false, error: "Invalid conversation or user" };
+    }
+    const convRes = await pool.query(
+      "SELECT id, customer_id, provider_id FROM conversations WHERE id = $1 LIMIT 1",
+      [conversationId]
+    );
+    if (convRes.rows.length === 0) {
+      return { ok: false, error: "Conversation not found" };
+    }
+    const conv = convRes.rows[0];
+    if (conv.customer_id !== actorUserId && conv.provider_id !== actorUserId) {
+      return { ok: false, error: "Unauthorized: You are not a participant in this conversation" };
+    }
+    return { ok: true, conv };
+  }
+
   // Real-Time Chat Handlers
   socket.on("chat:join_conversation", async (data) => {
     if (!data || !data.conversationId) return;
     const conversationId = data.conversationId;
     try {
-      const convRes = await pool.query(
-        "SELECT id, customer_id, provider_id FROM conversations WHERE id = $1 LIMIT 1",
-        [conversationId]
-      );
-      if (convRes.rows.length === 0) {
-        socket.emit("chat:error", { error: "Conversation not found" });
-        return;
-      }
-      const conv = convRes.rows[0];
-      const isParticipant = conv.customer_id === userId || conv.provider_id === userId;
-      if (!isParticipant) {
-        console.warn(`[Chat Auth] User ${userId} unauthorized to join conversation ${conversationId}`);
-        socket.emit("chat:error", { error: "Unauthorized: You are not a participant in this conversation" });
+      const check = await verifyConversationParticipant(conversationId, userId);
+      if (!check.ok) {
+        if (check.error.startsWith("Unauthorized")) {
+          console.warn(`[Chat Auth] User ${userId} unauthorized to join conversation ${conversationId}`);
+        }
+        socket.emit("chat:error", { error: check.error });
         return;
       }
       const convRoom = `conversation:${conversationId}`;
@@ -773,17 +784,15 @@ function formatMessage(row) {
     try {
       const { conversationId, body, mediaUrl, locationUrl, latitude, longitude, messageType } = data;
 
-      const convResult = await pool.query("SELECT customer_id, provider_id FROM conversations WHERE id = $1", [conversationId]);
-      if (convResult.rows.length === 0) {
-        socket.emit("chat:error", { error: "Conversation not found" });
+      const check = await verifyConversationParticipant(conversationId, userId);
+      if (!check.ok) {
+        if (check.error.startsWith("Unauthorized")) {
+          console.warn(`[Chat Auth] User ${userId} unauthorized to send message in conversation ${conversationId}`);
+        }
+        socket.emit("chat:error", { error: check.error });
         return;
       }
-      const conv = convResult.rows[0];
-      if (conv.customer_id !== userId && conv.provider_id !== userId) {
-        console.warn(`[Chat Auth] User ${userId} unauthorized to send message in conversation ${conversationId}`);
-        socket.emit("chat:error", { error: "Unauthorized: You are not a participant in this conversation" });
-        return;
-      }
+      const conv = check.conv;
       const messageId = `msg-${Date.now()}-${Math.floor(Math.random() * 8999 + 1000)}`;
       const senderRole = socket.userRole || (String(userId).startsWith("provider") ? "provider" : "customer");
 
@@ -834,21 +843,42 @@ function formatMessage(row) {
     }
   });
 
-  socket.on("chat:typing_start", (data) => {
-    if (data && data.conversationId) {
+  socket.on("chat:typing_start", async (data) => {
+    if (!data || !data.conversationId) return;
+    try {
+      const check = await verifyConversationParticipant(data.conversationId, userId);
+      if (!check.ok) {
+        socket.emit("chat:error", { error: check.error });
+        return;
+      }
       socket.to(`conversation:${data.conversationId}`).emit("chat:user_typing", { conversationId: data.conversationId, userId });
+    } catch (err) {
+      console.error("[Chat Server] Error in typing_start:", err);
     }
   });
 
-  socket.on("chat:typing_stop", (data) => {
-    if (data && data.conversationId) {
+  socket.on("chat:typing_stop", async (data) => {
+    if (!data || !data.conversationId) return;
+    try {
+      const check = await verifyConversationParticipant(data.conversationId, userId);
+      if (!check.ok) {
+        socket.emit("chat:error", { error: check.error });
+        return;
+      }
       socket.to(`conversation:${data.conversationId}`).emit("chat:user_stop_typing", { conversationId: data.conversationId, userId });
+    } catch (err) {
+      console.error("[Chat Server] Error in typing_stop:", err);
     }
   });
 
   socket.on("chat:mark_read", async (data) => {
     if (!data || !data.conversationId) return;
     try {
+      const check = await verifyConversationParticipant(data.conversationId, userId);
+      if (!check.ok) {
+        socket.emit("chat:error", { error: check.error });
+        return;
+      }
       await pool.query("UPDATE messages SET read_at = NOW() WHERE conversation_id = $1 AND sender_id != $2 AND read_at IS NULL", [data.conversationId, userId]);
       io.to(`conversation:${data.conversationId}`).emit("chat:messages_read", { conversationId: data.conversationId, readBy: userId });
     } catch (err) {
@@ -859,7 +889,19 @@ function formatMessage(row) {
   socket.on("chat:delete_message", async (data) => {
     if (!data || !data.messageId || !data.conversationId) return;
     try {
-      await pool.query("UPDATE messages SET is_deleted_from_ui = TRUE WHERE id = $1 AND sender_id = $2", [data.messageId, userId]);
+      const check = await verifyConversationParticipant(data.conversationId, userId);
+      if (!check.ok) {
+        socket.emit("chat:error", { error: check.error });
+        return;
+      }
+      const delRes = await pool.query(
+        "UPDATE messages SET is_deleted_from_ui = TRUE WHERE id = $1 AND conversation_id = $2 AND sender_id = $3",
+        [data.messageId, data.conversationId, userId]
+      );
+      if (!delRes.rowCount) {
+        socket.emit("chat:error", { error: "Unauthorized: Only the sender can delete this message" });
+        return;
+      }
       io.to(`conversation:${data.conversationId}`).emit("chat:message_deleted", { messageId: data.messageId, conversationId: data.conversationId });
     } catch (err) {
       console.error("[Chat Server] Error deleting message:", err);
@@ -871,19 +913,30 @@ function formatMessage(row) {
   });
 });
 
+function timingSafeSecretEqual(a, b) {
+  const hashA = crypto.createHash("sha256").update(String(a)).digest();
+  const hashB = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
 function isInternalSecretAuthorized(candidate) {
   if (!candidate || typeof candidate !== "string") return false;
   const candidateNorm = normalizeSecret(candidate);
+  if (!candidateNorm) return false;
+
   const allowed = [
     SIGNALING_SECRET,
     INTERNAL_API_SECRET,
-    JWT_SECRET,
-    normalizeSecret("cityconnect_signaling_secret_key_2026"),
-    normalizeSecret("cityconnect_internal_secret_key_2026"),
     process.env.SIGNALING_INTERNAL_SECRET_FALLBACK ? normalizeSecret(process.env.SIGNALING_INTERNAL_SECRET_FALLBACK) : null
   ].filter(Boolean);
 
-  return allowed.some((s) => s === candidateNorm);
+  let matched = false;
+  for (const s of allowed) {
+    if (timingSafeSecretEqual(candidateNorm, s)) {
+      matched = true;
+    }
+  }
+  return matched;
 }
 
 app.get("/internal/fingerprints", (req, res) => {

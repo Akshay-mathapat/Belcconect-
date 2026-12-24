@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { getSignalingUrl } from "@/lib/signalingUrl";
+import { getInternalApiSecret } from "@/lib/internalSecret";
 
 const ACTIVE_TRACKING_STATUSES = ["OnTheWay", "Started"];
 
@@ -191,14 +192,7 @@ export async function POST(
      *
      * Never provide a hardcoded fallback secret here.
      */
-    const rawSecret =
-      process.env.SIGNALING_INTERNAL_SECRET ||
-      process.env.INTERNAL_API_SECRET ||
-      process.env.JWT_SECRET;
-
-    const internalSecret = typeof rawSecret === "string"
-      ? rawSecret.trim().replace(/^["']|["']$/g, "")
-      : "";
+    const internalSecret = getInternalApiSecret();
 
     if (internalSecret) {
       // Fire-and-forget real-time broadcast.

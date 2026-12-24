@@ -29,13 +29,14 @@ export interface SocketSignalPayload {
 }
 
 import { getSignalingUrl } from "@/lib/signalingUrl";
+import { getInternalApiSecret } from "@/lib/internalSecret";
 
 const SIGNALING_SERVER_URL = getSignalingUrl();
 // DO NOT FALL BACK TO ANY DEFAULT VALUE, EMPTY STRING INCLUDED, FOR A SECRET USED IN AN AUTHORIZATION OR SIGNATURE CHECK — FAIL STARTUP INSTEAD.
-const SIGNALING_INTERNAL_SECRET = process.env.SIGNALING_INTERNAL_SECRET;
+const SIGNALING_INTERNAL_SECRET = getInternalApiSecret();
 
 if ((!SIGNALING_INTERNAL_SECRET || SIGNALING_INTERNAL_SECRET.length < 32) && typeof window === "undefined") {
-  throw new Error("FATAL: SIGNALING_INTERNAL_SECRET environment variable is missing or shorter than 32 characters.");
+  throw new Error("FATAL: INTERNAL_API_SECRET (or SIGNALING_INTERNAL_SECRET) environment variable is missing or shorter than 32 characters.");
 }
 
 /**

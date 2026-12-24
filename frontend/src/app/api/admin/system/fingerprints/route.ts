@@ -7,6 +7,8 @@ function getFingerprint(secret?: string): string {
   return crypto.createHash("sha256").update(secret.trim()).digest("hex").slice(0, 8);
 }
 
+import { getInternalApiSecret } from "@/lib/internalSecret";
+
 function safeCompare(a: string, b: string): boolean {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const bufA = Buffer.from(a);
@@ -18,7 +20,7 @@ function safeCompare(a: string, b: string): boolean {
 export async function GET(request: Request) {
   // Authorization: must be either authenticated admin session OR valid SIGNALING_INTERNAL_SECRET header
   const authHeader = request.headers.get("authorization") || "";
-  const internalSecret = process.env.SIGNALING_INTERNAL_SECRET?.trim() || "";
+  const internalSecret = getInternalApiSecret();
   let isAuthorized = false;
 
   if (authHeader.startsWith("Bearer ") && internalSecret) {
