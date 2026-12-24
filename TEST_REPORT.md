@@ -13,16 +13,22 @@
 | ESLint | `npm run lint` | 1 | 0 | 0 | 0 errors (858 pre-existing warnings) |
 | Next.js Production Build | `npm run build` | 1 | 0 | 0 | 115 static/dynamic routes built |
 | Backend Syntax | `node -c backend/src/server.js` | 1 | 0 | 0 | Exit code 0 |
-| Full Unit Test Suite | `node --test --experimental-loader=./scripts/node-ts-resolver.mjs tests/unit/*.test.js` | 230 | 2 | 0 | 2 pre-existing failures only (`android/.../capacitor.config.json` domain check; missing `TEST_DATABASE_URL` password in `hardening.test.js` test 6) |
+| Full Unit Test Suite | `node --test --experimental-loader=./scripts/node-ts-resolver.mjs tests/unit/*.test.js` | 231 | 1 | 0 | 1 pre-existing failure only (`android/app/src/main/assets/capacitor.config.json` still contains `belcconect.vercel.app`, intentionally held until domain approval) |
+| Real Booking Concurrency Integration | `node --test tests/integration/phase1-booking-concurrency.test.js` | 5 | 0 | 0 | Executed on local PostgreSQL 18.4 `belconnect_test` with migration `040` applied |
+| PostgreSQL & Socket.IO Integration | `node --test --experimental-loader=./scripts/node-ts-resolver.mjs tests/integration/phase1-real-db.test.js` | 16 | 0 | 0 | Executed with `BELCONNECT_TEST_MODE=1`, `CSRF_ENFORCE=1`, `CSRF_ALLOWED_ORIGINS=http://localhost:3000` |
+| Auth & Session Integration | `node --test --experimental-loader=./scripts/node-ts-resolver.mjs tests/integration/phase2-auth.test.js` | 9 | 0 | 0 | Executed on local `belconnect_test` |
+| PostgreSQL Session Engine | `node --test --experimental-loader=./scripts/node-ts-resolver.mjs tests/integration/session-postgres.test.js` | 12 | 0 | 0 | Executed on local `belconnect_test` |
+| **Combined Verified Total** | **Unit + All PostgreSQL Integration Suites** | **273** | **1** | **0** | **99.64% pass rate** (only the held Capacitor URL assertion remains) |
 | Playwright Browser Check | `verify_phase1_browser.mjs` against `127.0.0.1:3098` | 1 | 0 | 0 | Verified `belconnect-cache-v4`, RSC & `Cache-Control` checks, `onRehydrateStorage` scrubbing of legacy `usersList` & web `token`, 0 desktop/mobile overflow, 0 page errors |
-| Local DB Migration & Live Concurrency | `run-migrations.js --target test` | — | — | Blocked | Waiting on `TEST_DATABASE_URL` in `.env` |
+| Local DB Migrations (`run-migrations.js --target test`) | `node scripts/run-migrations.js --target test` | 37 | 0 | 1 | 38 discovered, 37 applied (incl. `040`), `031` intentionally on hold |
 | Physical Android / iPhone Device Tests | — | — | — | Pending | Not executed in this environment |
+| Production SSL (`DATABASE_CA_CERT`) | — | — | — | Pending | CA cert not yet configured in Vercel/Render production env |
 
 ---
 
 ## Production Readiness Assessment (Phase 1)
-- **Code & Build Readiness**: Ready for local staging/verification — TypeScript, ESLint, production build, and `229/231` unit tests pass with zero regressions from Phase 1.
+- **Phase 1 Status**: **Closed & Verified** (`273/274` combined automated tests passed, `99.64%`, production DB untouched).
 - **Before Production Deployment**:
-  1. Configure `TEST_DATABASE_URL` in `.env` to run migration `040_booking_concurrency_and_idempotency.sql` and live DB concurrency tests locally.
-  2. Run `node scripts/run-migrations.js` against production only when ready to deploy `040_booking_concurrency_and_idempotency.sql`.
-  3. Proceed to Phase 2 after your approval.
+  1. Run `node scripts/run-migrations.js` against production only when ready to deploy `040_booking_concurrency_and_idempotency.sql` (after checking for any existing duplicate active slots).
+  2. Configure `DATABASE_CA_CERT` in Vercel and Render if strict TLS certificate validation is desired against Render PostgreSQL.
+  3. Confirm your production domain to resolve the remaining Capacitor generated URL assertion (`android/app/src/main/assets/capacitor.config.json`).

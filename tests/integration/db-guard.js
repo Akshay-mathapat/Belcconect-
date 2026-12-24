@@ -69,6 +69,12 @@ function validateTestDatabaseUrl() {
     );
   }
 
+  // Ensure isolated integration test environment defaults without altering production configs
+  if (!process.env.BELCONNECT_TEST_MODE) process.env.BELCONNECT_TEST_MODE = "1";
+  if (!process.env.ALLOW_PROD_DB) process.env.ALLOW_PROD_DB = "0";
+  if (!process.env.CSRF_ENFORCE) process.env.CSRF_ENFORCE = "1";
+  if (!process.env.CSRF_ALLOWED_ORIGINS) process.env.CSRF_ALLOWED_ORIGINS = "http://localhost:3000";
+
   return { shouldRun: true, url: testUrl };
 }
 

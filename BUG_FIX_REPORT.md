@@ -22,8 +22,8 @@
     DROP INDEX IF EXISTS public.idx_bookings_idempotency_key;
     ALTER TABLE public.bookings DROP COLUMN IF EXISTS idempotency_key;
     ```
-- **Verification**: `tests/unit/phase1-audit-fixes.test.js` (static + behavioral concurrency/idempotency/mismatch/cancel+rebook simulation), `tests/unit/hardening.test.js` Sections 4 & 9, `tsc --noEmit`, `npm run build`.
-- **Status**: Resolved in code (live PostgreSQL concurrency & migration `040` execution blocked until `TEST_DATABASE_URL` is configured in `.env`).
+- **Verification**: `tests/unit/phase1-audit-fixes.test.js`, `tests/unit/hardening.test.js` Sections 4 & 9, `tests/integration/phase1-booking-concurrency.test.js` (**5/5 passed** against local PostgreSQL 18.4 `belconnect_test` after applying migration `040`), `tsc --noEmit`, `npm run build`.
+- **Status**: **Resolved & Verified** (migration `040` and live concurrency tests passed on isolated local test DB; production DB untouched).
 
 ### AUD-002 — Authentication Store Privacy
 - **Module**: Client Auth State

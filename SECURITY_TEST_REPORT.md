@@ -18,5 +18,11 @@
 | `useAuthStore` `onRehydrateStorage` upgrade scrubbing (`usersList` & web `token`) | `tests/unit/phase1-audit-fixes.test.js`, Playwright (`127.0.0.1:3098`) | Passed |
 | `/api/feedback` rate limiting & sanitized `500` errors | `tests/unit/phase1-audit-fixes.test.js` | Passed |
 
-## Blockers / Unexecuted Live Tests
-- **Live PostgreSQL Integration / Concurrency / Migration Execution**: Blocked because `TEST_DATABASE_URL` is not configured in `.env` (and `127.0.0.1:5432` rejected default `postgres:postgres` credentials). Production database was intentionally not used.
+| Live PostgreSQL Booking Concurrency & Migration `040` (`belconnect_test`) | `tests/integration/phase1-booking-concurrency.test.js` | **Passed (`5/5`)** |
+| Live PostgreSQL & Socket.IO Ticket Auth | `tests/integration/phase1-real-db.test.js` | **Passed (`16/16`)** |
+| Live Authentication & Session Integration | `tests/integration/phase2-auth.test.js` | **Passed (`9/9`)** |
+| Live PostgreSQL Session Engine | `tests/integration/session-postgres.test.js` | **Passed (`12/12`)** |
+
+## Pending Items
+- **Production SSL Certificate Validation (`DATABASE_CA_CERT`)**: Code support (`rejectUnauthorized: true` when `DATABASE_CA_CERT` is set) is verified in unit tests; production Render/Vercel env still falls back to `rejectUnauthorized: false` until `DATABASE_CA_CERT` is configured.
+- **Physical Android / iPhone Device Testing**: Pending real-device testing.
