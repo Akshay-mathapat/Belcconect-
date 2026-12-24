@@ -28,8 +28,8 @@ export async function GET(request: Request) {
          FROM service_providers WHERE id = $1`,
         [providerId]
       );
-    } catch (colErr: any) {
-      if (colErr?.code === "42703") {
+    } catch (colErr: unknown) {
+      if ((colErr as { code?: string })?.code === "42703") {
         res = await query(
           "SELECT id, is_available, is_verified, verification_status, rejection_reason FROM service_providers WHERE id = $1",
           [providerId]
@@ -58,7 +58,7 @@ export async function GET(request: Request) {
       specialHours: row.special_hours && typeof row.special_hours === "object" ? row.special_hours : {},
       scheduleUpdatedAt: row.schedule_updated_at || null
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching provider availability from PostgreSQL:", error);
     return NextResponse.json({ error: "Failed to fetch provider availability." }, { status: 500 });
   }
@@ -105,9 +105,6 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Provider account not found in database. Please ensure your provider profile is active." }, { status: 404 });
     }
 
-    const currentProv = provCheck.rows[0];
-    const isVerifiedCurrent = currentProv.verification_status === "verified" || currentProv.is_verified === true;
-
     // Verification restriction removed - providers can toggle availability freely
 
     const updateRes = await query(
@@ -132,7 +129,7 @@ export async function PATCH(request: Request) {
       isVerified,
       verificationStatus
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error updating provider availability in PostgreSQL:", error);
     return NextResponse.json({ error: "Failed to update provider availability." }, { status: 500 });
   }
@@ -224,7 +221,7 @@ export async function PUT(request: Request) {
       scheduleUpdatedAt: updatedAt,
       warnings
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error saving provider schedule:", error);
     return NextResponse.json({ error: "Failed to save provider working schedule." }, { status: 500 });
   }

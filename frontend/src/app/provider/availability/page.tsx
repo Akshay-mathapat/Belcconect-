@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Clock, Calendar, CheckCircle2, ShieldAlert, Zap, Sparkles, ChevronDown, Loader2 } from "lucide-react";
+import { Clock, Calendar, Sparkles, ChevronDown, Loader2 } from "lucide-react";
 import { useProviderStore } from "@/store/useProviderStore";
 
 // Generate 30-minute interval dropdown time options for optimal UX
@@ -22,20 +22,6 @@ for (let hour = 6; hour <= 23; hour++) {
   }
 }
 
-// Convert 24h format string (e.g. "09:00") to formatted label or fallback
-function formatTimeLabel(val: string): string {
-  if (!val) return "Select Time";
-  const matched = TIME_OPTIONS.find(t => t.value === val);
-  if (matched) return matched.label;
-  
-  const [hStr, mStr] = val.split(":");
-  const h = parseInt(hStr, 10);
-  if (isNaN(h)) return val;
-  const isPM = h >= 12;
-  const displayHour = h > 12 ? h - 12 : h === 0 ? 12 : h;
-  return `${displayHour.toString().padStart(2, "0")}:${mStr || "00"} ${isPM ? "PM" : "AM"}`;
-}
-
 export default function AvailabilityPage() {
   const {
     schedule,
@@ -52,23 +38,17 @@ export default function AvailabilityPage() {
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [scheduleWarnings, setScheduleWarnings] = useState<string[]>([]);
-  const [localUnavailableDates, setLocalUnavailableDates] = useState<string[]>(unavailableDates || []);
+  const [draftUnavailableDates, setLocalUnavailableDates] = useState<string[] | null>(null);
   const [newUnavailableDate, setNewUnavailableDate] = useState("");
-  const [localSpecialHours, setLocalSpecialHours] = useState<Record<string, { date: string; closed?: boolean; start?: string; end?: string }>>(specialHours || {});
+  const [draftSpecialHours, setLocalSpecialHours] = useState<Record<string, { date: string; closed?: boolean; start?: string; end?: string }> | null>(null);
+  const localUnavailableDates = draftUnavailableDates ?? unavailableDates ?? [];
+  const localSpecialHours = draftSpecialHours ?? specialHours ?? {};
   const [specialDateInput, setSpecialDateInput] = useState("");
   const [specialStartInput, setSpecialStartInput] = useState("09:00");
   const [specialEndInput, setSpecialEndInput] = useState("18:00");
   const [selectedPreset, setSelectedPreset] = useState("");
   const [togglingAvailability, setTogglingAvailability] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState<{ text: string; isError: boolean } | null>(null);
-
-  useEffect(() => {
-    setLocalUnavailableDates(unavailableDates || []);
-  }, [unavailableDates]);
-
-  useEffect(() => {
-    setLocalSpecialHours(specialHours || {});
-  }, [specialHours]);
 
   useEffect(() => {
     fetchProviderAvailability().catch((err) => {
@@ -96,9 +76,9 @@ export default function AvailabilityPage() {
           isError: true
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setAvailabilityMessage({
-        text: err?.message || "Error updating availability",
+        text: err instanceof Error ? err.message : "Error updating availability",
         isError: true
       });
     } finally {

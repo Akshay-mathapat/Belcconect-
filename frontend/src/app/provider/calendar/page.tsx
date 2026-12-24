@@ -52,8 +52,18 @@ export default function CalendarPage() {
   }, [fetchProviderBookings]);
 
   useEffect(() => {
-    void loadBookings();
-  }, [loadBookings]);
+    let active = true;
+    fetchProviderBookings()
+      .catch(() => {
+        if (active) setError("Could not load your calendar appointments. Please try again.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchProviderBookings]);
 
   const grouped = useMemo(() => groupBookingsByDate(bookings), [bookings]);
   const daysInMonth = useMemo(() => getDaysInMonth(viewYear, viewMonth), [viewYear, viewMonth]);
