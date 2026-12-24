@@ -23,8 +23,17 @@ export async function POST(
     }
 
     const { id } = await params;
+    const body = await request.json().catch(() => ({}));
+    const verificationNote = typeof body.note === "string" ? body.note.trim() : "";
 
-    // 2. Update provider verification status to verified
+    if (verificationNote.length < 3) {
+      return NextResponse.json(
+        { error: "Please enter a short verification note (e.g. phone call or in-person verification)." },
+        { status: 400 }
+      );
+    }
+
+    // 2. Update provider verification status to verified (no document/selfie required)
     const updateRes = await query(
       `UPDATE service_providers
        SET 
@@ -68,6 +77,7 @@ export async function POST(
         id,
         JSON.stringify({
           adminEmail: authUser.email,
+          verificationNote,
           previousStatus: "pending",
           newStatus: "verified",
           timestamp: new Date().toISOString()

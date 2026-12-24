@@ -77,7 +77,9 @@ export async function POST(request: Request) {
     if (role === "job_provider") targetTable = "job_providers";
 
     await query(
-      `INSERT INTO ${targetTable} (id, email, name, phone, avatar, password_hash, account_status) VALUES ($1, $2, $3, $4, $5, $6, 'active')`,
+      `INSERT INTO ${targetTable} (id, email, name, phone, avatar, password_hash, account_status${
+        role === "provider" ? ", verification_status, is_verified" : ""
+      }) VALUES ($1, $2, $3, $4, $5, $6, 'active'${role === "provider" ? ", 'pending', FALSE" : ""})`,
       [
         userId,
         cleanEmail,
@@ -95,8 +97,8 @@ export async function POST(request: Request) {
 
     if (role === "provider") {
       userObj.isVerified = false;
-      userObj.verificationStatus = "unverified";
-      userObj.kycStatus = "Unverified";
+      userObj.verificationStatus = "pending";
+      userObj.kycStatus = "Pending";
     }
 
     // Create server-side session in PostgreSQL

@@ -51,7 +51,7 @@ export default function TermsPage() {
               <h2 className="text-xl font-bold text-foreground">4. Provider Responsibilities</h2>
               <p className="text-sm text-muted-foreground leading-relaxed mt-2">Independent service professionals on our platform agree to:</p>
               <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1.5 mt-2">
-                <li>Undergo identity verification and maintain authentic, valid government identification credentials.</li>
+                <li>Provide accurate profile, skill, and contact information for direct admin verification before accepting bookings.</li>
                 <li>Provide services in a professional, timely, and workmanlike manner adhering to local trade standards.</li>
                 <li>Accurately represent skills, experience, and hourly or task-based service rates without hidden fees.</li>
                 <li>Maintain punctuality for scheduled booking slots and communicate status updates through the platform.</li>

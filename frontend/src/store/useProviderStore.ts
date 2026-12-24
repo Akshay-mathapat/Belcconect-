@@ -144,8 +144,10 @@ export const useProviderStore = create<ProviderStoreState>()(
         const isVerified = profile.isVerified || profile.verificationStatus === "verified";
         if (!isVerified) {
           if (typeof window !== "undefined") {
-            window.alert("Compulsory KYC Verification Required: Please complete your identity verification to go online and accept customer bookings.");
-            window.location.href = "/provider/kyc";
+            const msg = profile.verificationStatus === "rejected"
+              ? `Account Rejected: ${profile.rejectionReason || "Please update your profile and contact admin."}`
+              : "Pending Admin Approval: Your provider profile is awaiting admin verification before you can go online.";
+            window.alert(msg);
           }
           return;
         }
@@ -254,7 +256,7 @@ export const useProviderStore = create<ProviderStoreState>()(
           if (currentUser.id) headers["x-user-id"] = currentUser.id;
           if (token) headers["Authorization"] = `Bearer ${token}`;
 
-          const res = await authFetch(`/api/provider/kyc?providerId=${encodeURIComponent(currentUser.id)}`, {
+          const res = await authFetch("/api/provider/availability", {
             headers,
             credentials: "include",
             cache: "no-store"
@@ -262,27 +264,22 @@ export const useProviderStore = create<ProviderStoreState>()(
 
           if (res.ok) {
             const data = await res.json();
-            if (data.success && data.kyc) {
-              const vStatus = data.kyc.verificationStatus || (data.kyc.isVerified ? "verified" : "unverified");
-              const isVerified = vStatus === "verified";
+            if (data.success) {
+              const vStatus = data.verificationStatus || (data.isVerified ? "verified" : "pending");
+              const isVerified = vStatus === "verified" || data.isVerified === true;
               set((state) => ({
+                isOnline: Boolean(data.isAvailable),
                 profile: {
                   ...state.profile,
                   isVerified,
                   verificationStatus: vStatus,
-                  kycStatus: data.kyc.kycStatus || (isVerified ? "Verified" : "Unverified"),
-                  kycDocumentType: data.kyc.kycDocumentType || undefined,
-                  kycDocumentNumber: data.kyc.kycDocumentNumber || undefined,
-                  kycDocumentLast4: data.kyc.kycDocumentLast4 || undefined,
-                  kycDocumentPhoto: data.kyc.kycDocumentPhoto || undefined,
-                  panNumber: data.kyc.panNumber || undefined,
-                  aadhaarNumber: data.kyc.aadhaarNumber || undefined,
+                  rejectionReason: data.rejectionReason || undefined,
                 }
               }));
             }
           }
         } catch (e: any) {
-          console.warn("Provider KYC fetch error:", e?.message || e);
+          console.warn("Provider verification status fetch error:", e?.message || e);
         }
       },
 

@@ -500,7 +500,7 @@
     "backToAllBookings": "सभी बुकिंग पर वापस जाएं",
     "bookingId": "बुकिंग आईडी",
     "privateCallingEnabled": "इन-ऐप निजी कॉलिंग सक्षम है",
-    "verifiedExpert": "सत्यापित विशेषज्ञ",
+    "verifiedExpert": "Approved Provider",
     "belagaviZone": "बेलगावी ज़ोन",
     "goodMorning": "शुभ प्रभात",
     "goodAfternoon": "शुभ दोपहर",
@@ -542,7 +542,7 @@
     "payoutDesc": "सोमवार के लिए निर्धारित (₹1,240.00)",
     "safetyCheck": "सुरक्षा जांच",
     "safetyDesc": "आपके क्रेडेंशियल्स अद्यतित और सत्यापित हैं।",
-    "verifiedPro": "सत्यापित प्रो",
+    "verifiedPro": "Approved Pro",
     "dashboard": "डैशबोर्ड",
     "home": "होम",
     "requests": "अनुरोध",
@@ -569,8 +569,7 @@
     "noBookingsFoundDesc": "चयनित स्थिति से मेल खाने वाली कोई बुकिंग नहीं है।",
     "pricing": "मूल्य निर्धारण",
     "mutuallyAgreed": "आपसी सहमति",
-    "details": "विवरण",
-    "kyc": "पहचान सत्यापन (eKYC)"
+    "details": "विवरण"
   },
   "auth": {
     "welcomeBack": "वापसी पर आपका स्वागत है",
@@ -835,7 +834,9 @@
   "tour": {
     "provider": {
       "bookServiceTitle": "स्वयं कोई भी सेवा बुक करें",
-      "bookServiceDesc": "घर या काम पर मदद चाहिए? एक सेवा प्रदाता के रूप में भी, आप किसी अन्य सत्यापित पेशेवर को बुक करने के लिए Book a Service पर क्लिक कर सकते हैं और My Personal Bookings में ट्रैक कर सकते हैं।"
+      "bookServiceDesc": "घर या काम पर मदद चाहिए? एक सेवा प्रदाता के रूप में भी, आप किसी अन्य सत्यापित पेशेवर को बुक करने के लिए Book a Service पर क्लिक कर सकते हैं और My Personal Bookings में ट्रैक कर सकते हैं।",
+      "kycTitle": "Admin Approval Status",
+      "kycDesc": "Complete your profile, services, and areas. Once an admin verifies and approves you, customers can book your services."
     }
   }
 }

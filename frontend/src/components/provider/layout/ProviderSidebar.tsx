@@ -45,7 +45,6 @@ interface NavItem {
 
 const primaryNavItems: NavItem[] = [
   { key: "home", href: "/provider", label: "Home", icon: LayoutDashboard },
-  { key: "kyc", href: "/provider/ekyc", label: "Identity (eKYC)", icon: ShieldCheck, tourAttr: "provider-kyc" },
   { key: "requests", href: "/provider/bookings?tab=Requested", label: "Requests", icon: Clock, tourAttr: "provider-bookings" },
   { key: "myJobs", href: "/provider/bookings?tab=ACTIVE", label: "My Jobs", icon: CalendarDays },
   { key: "profile", href: "/provider/profile", label: "Profile", icon: User },
@@ -216,17 +215,17 @@ export function ProviderSidebar({ collapsed = false, setCollapsed, mobileOpen = 
 
         {/* Provider Profile Summary Footer */}
         <div className="p-3 border-t border-border/50 bg-muted/20 space-y-2.5" id="tour-provider-kyc">
-          <Link href="/provider/kyc" className="flex items-center gap-3">
+          <Link href="/provider/profile" className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center border border-blue-600/30 shrink-0">
               {profile.name ? profile.name.trim().charAt(0).toUpperCase() : "P"}
             </div>
             <div className="overflow-hidden">
               <div className="flex items-center gap-1">
                 <span className="text-xs font-bold text-foreground truncate">{profile.name}</span>
-                <ShieldCheck className={`h-3.5 w-3.5 ${profile.isVerified ? "text-emerald-500" : "text-amber-500"} shrink-0`} />
+                <ShieldCheck className={`h-3.5 w-3.5 ${profile.isVerified ? "text-emerald-500" : profile.verificationStatus === "rejected" ? "text-rose-500" : "text-amber-500"} shrink-0`} />
               </div>
-              <span className={`text-[10px] font-semibold block truncate ${profile.isVerified ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                {profile.isVerified ? (t("serviceProvider.verifiedPro") || "Verified Pro") : (profile.verificationStatus === "pending" ? "KYC Review Pending" : "KYC Required")}
+              <span className={`text-[10px] font-semibold block truncate ${profile.isVerified ? "text-emerald-600 dark:text-emerald-400" : profile.verificationStatus === "rejected" ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"}`}>
+                {profile.isVerified ? (t("serviceProvider.verifiedPro") || "Approved Pro") : profile.verificationStatus === "rejected" ? "Rejected" : "Pending Approval"}
               </span>
             </div>
           </Link>

@@ -580,7 +580,7 @@ export default function ProviderProfilePage() {
                   <span>Delete Service Provider Account</span>
                 </h4>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Permanently remove your service listings, KYC identity documents, and provider profile.
+                  Permanently remove your service listings, account records, and provider profile.
                 </p>
               </div>
               <button
@@ -627,7 +627,7 @@ export default function ProviderProfilePage() {
 
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground space-y-2 leading-relaxed">
                 <p>
-                  This will permanently delete your service catalog, verification status, uploaded KYC identity cards, and mobile phone profile.
+                  This will permanently delete your service catalog, verification status, profile records, and mobile phone profile.
                 </p>
                 <p className="text-[11px] text-muted-foreground/80">
                   You cannot delete your account while you have active service bookings in progress.

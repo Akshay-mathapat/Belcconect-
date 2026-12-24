@@ -32,7 +32,7 @@ export default function PrivacyPage() {
                 <li><strong>Identity & Account Data:</strong> Mobile phone number, full name, profile photo, and password credentials.</li>
                 <li><strong>Service & Booking Data:</strong> Service categories requested, booking descriptions, preferred time slots, and general service locality.</li>
                 <li><strong>Location Data:</strong> Device geographic coordinates (only collected with your explicit in-app consent for matching nearby providers or during active booking execution).</li>
-                <li><strong>Provider Verification Data:</strong> Government ID details (masked to the last 4 digits) strictly for KYC safety verification.</li>
+                <li><strong>Provider Profile &amp; Approval Data:</strong> Name, phone number, listed service categories, service areas, and admin verification status (verified directly by BelConnect admin via phone call or in person).</li>
               </ul>
             </section>
 
@@ -69,7 +69,7 @@ export default function PrivacyPage() {
                 </Link>.
               </p>
               <p className="text-sm text-muted-foreground leading-relaxed mt-2">
-                Upon submitting a deletion request, your profile, contact details, KYC documents, and personal identifiers are expunged within 48 hours, retaining only non-identifiable audit logs required by statutory law.
+                Upon submitting a deletion request, your profile, contact details, and personal identifiers are expunged within 48 hours, retaining only non-identifiable audit logs required by statutory law.
               </p>
             </section>
 

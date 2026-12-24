@@ -184,6 +184,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ conversationId: conv.id, isNew: false });
     }
 
+    // Enforce admin approval before creating a new general conversation (unless an active booking exists)
+    const provRes = await query(
+      `SELECT id, verification_status, is_verified FROM service_providers WHERE id = $1 LIMIT 1`,
+      [providerId]
+    ).catch(() => ({ rows: [] }));
+
+    if (provRes.rows.length > 0) {
+      const prov = provRes.rows[0];
+      const isApproved = prov.verification_status === "verified" || prov.is_verified === true;
+      if (!isApproved) {
+        const activeBookingRes = await query(
+          `SELECT id FROM bookings
+           WHERE customer_id = $1 AND provider_id = $2
+             AND status IN ('Pending', 'Accepted', 'Confirmed', 'OnTheWay', 'On The Way', 'Arrived', 'Started', 'In Progress')
+           LIMIT 1`,
+          [customerId, providerId]
+        ).catch(() => ({ rows: [] }));
+
+        if (activeBookingRes.rows.length === 0) {
+          return NextResponse.json(
+            { error: "This service provider is pending admin approval and cannot start new chats yet." },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     // Create new general conversation
     const newId = `conv-${Date.now()}`;
     await query(

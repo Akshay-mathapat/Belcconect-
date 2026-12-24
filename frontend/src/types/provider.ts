@@ -203,4 +203,5 @@ export interface ProviderProfile {
   kycDocumentNumber?: string;
   kycDocumentLast4?: string;
   kycDocumentPhoto?: string;
+  rejectionReason?: string;
 }

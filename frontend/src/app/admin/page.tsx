@@ -29,17 +29,8 @@ interface ProviderItem {
   name: string;
   email: string;
   phone: string;
-  kycDocumentType: string | null;
-  kycDocumentNumber: string | null;
-  kycDocumentLast4: string | null;
-  aadhaarNumber: string | null;
-  panNumber: string | null;
-  kycDocumentPhoto: string | null;
-  selfiePhoto?: string | null;
-  livenessScore?: number | null;
-  kycId?: string | null;
-  actionNotes?: string | null;
-  kycStatus: string;
+  services: string;
+  areas: string;
   isVerified: boolean;
   verificationStatus: "pending" | "verified" | "rejected" | "unverified";
   rejectionReason: string | null;
@@ -104,6 +95,8 @@ export default function AdminPage() {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Provider modals
+  const [approveModalProvider, setApproveModalProvider] = useState<ProviderItem | null>(null);
+  const [approveNote, setApproveNote] = useState("");
   const [rejectModalProvider, setRejectModalProvider] = useState<ProviderItem | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [detailProvider, setDetailProvider] = useState<ProviderItem | null>(null);
@@ -278,15 +271,23 @@ export default function AdminPage() {
     setAdminUser(null);
   };
 
-  // Provider Actions: Approve
-  const handleApprove = async (provider: ProviderItem) => {
+  // Provider Actions: Confirm Approve with verification note
+  const handleApprove = async () => {
+    if (!approveModalProvider) return;
+    const cleanNote = approveNote.trim();
+    if (cleanNote.length < 3) {
+      setActionError("Please enter how you verified this provider (e.g. Verified via phone call or in person).");
+      return;
+    }
     try {
-      setActionLoadingId(provider.id);
+      setActionLoadingId(approveModalProvider.id);
       setActionError(null);
       setActionSuccess(null);
 
-      const res = await adminFetch(`/api/admin/providers/${encodeURIComponent(provider.id)}/approve`, {
-        method: "POST"
+      const res = await adminFetch(`/api/admin/providers/${encodeURIComponent(approveModalProvider.id)}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: cleanNote })
       });
 
       const data = await res.json();
@@ -295,7 +296,9 @@ export default function AdminPage() {
         return;
       }
 
-      setActionSuccess(`Provider '${provider.name}' has been successfully approved.`);
+      setActionSuccess(`Provider '${approveModalProvider.name}' has been approved.`);
+      setApproveModalProvider(null);
+      setApproveNote("");
       setDetailProvider(null);
       void fetchProviders();
     } catch (e: unknown) {
@@ -575,7 +578,7 @@ export default function AdminPage() {
             }`}
           >
             <UserCheck className="w-4 h-4" />
-            <span>Provider KYC Approvals</span>
+            <span>Provider Approvals</span>
           </button>
 
           <button
@@ -668,9 +671,9 @@ export default function AdminPage() {
                     <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 font-semibold border-b border-slate-200">
                       <tr>
                         <th className="px-4 py-3">Provider</th>
-                        <th className="px-4 py-3">Contact</th>
-                        <th className="px-4 py-3">Document</th>
-                        <th className="px-4 py-3">Proof Photo</th>
+                        <th className="px-4 py-3">Phone &amp; Email</th>
+                        <th className="px-4 py-3">Services &amp; Areas</th>
+                        <th className="px-4 py-3">Registered</th>
                         <th className="px-4 py-3">Status</th>
                         <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
@@ -701,29 +704,14 @@ export default function AdminPage() {
                             </td>
 
                             <td className="px-4 py-3">
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium mb-0.5">
-                                {prov.kycDocumentType || "Aadhaar Card"}
-                              </span>
-                              <p className="font-mono text-slate-500 text-[11px]">
-                                {prov.kycDocumentNumber || (prov.kycDocumentLast4 ? `•••• ${prov.kycDocumentLast4}` : "None")}
-                              </p>
+                              <p className="text-slate-800">{prov.services || "Not listed"}</p>
+                              <p className="text-[10px] text-slate-500 mt-0.5">{prov.areas || "Not selected"}</p>
                             </td>
 
                             <td className="px-4 py-3">
-                              {prov.kycDocumentPhoto ? (
-                                <a
-                                  href={prov.kycDocumentPhoto}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center space-x-1 text-indigo-600 hover:text-indigo-800 font-medium"
-                                >
-                                  <FileText className="w-3.5 h-3.5" />
-                                  <span>View Photo</span>
-                                  <ExternalLink className="w-2.5 h-2.5" />
-                                </a>
-                              ) : (
-                                <span className="text-slate-400 italic">no document</span>
-                              )}
+                              <span className="text-slate-700 text-[11px]">
+                                {prov.createdAt ? new Date(prov.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                              </span>
                             </td>
 
                             <td className="px-4 py-3">
@@ -760,7 +748,10 @@ export default function AdminPage() {
                                 {isPending && (
                                   <>
                                     <button
-                                      onClick={() => handleApprove(prov)}
+                                      onClick={() => {
+                                        setApproveModalProvider(prov);
+                                        setApproveNote("");
+                                      }}
                                       disabled={actionLoadingId === prov.id}
                                       className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
                                     >
@@ -1011,6 +1002,59 @@ export default function AdminPage() {
         )}
       </main>
 
+      {/* PROVIDER APPROVAL MODAL (REQUIRES VERIFICATION NOTE) */}
+      {approveModalProvider && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-lg border border-slate-200 max-w-md w-full p-6">
+            <h3 className="text-sm font-bold text-slate-900 mb-2">
+              Approve Provider: {approveModalProvider.name}
+            </h3>
+            <p className="text-xs text-slate-500 mb-3">
+              Enter a short verification note describing how you verified this provider (e.g., phone call or in person).
+            </p>
+
+            <div className="flex flex-wrap gap-1.5 mb-3">
+              {["Verified via phone call", "Verified in person"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setApproveNote(preset)}
+                  className="px-2.5 py-1 text-[11px] rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-medium"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              rows={3}
+              value={approveNote}
+              onChange={(e) => setApproveNote(e.target.value)}
+              placeholder="e.g. Verified via phone call on 24 Dec — confirmed skills and Belagavi service areas."
+              className="w-full text-xs p-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 bg-white mb-4"
+            />
+
+            <div className="flex items-center justify-end space-x-2">
+              <button
+                type="button"
+                onClick={() => setApproveModalProvider(null)}
+                className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleApprove}
+                disabled={actionLoadingId === approveModalProvider.id || approveNote.trim().length < 3}
+                className="px-4 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg shadow disabled:opacity-50"
+              >
+                Confirm Approval
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* PROVIDER REJECTION MODAL */}
       {rejectModalProvider && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
@@ -1179,92 +1223,20 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
-                <span className="text-slate-400 block text-[10px]">KYC Document</span>
-                <span className="font-medium text-slate-800 block">{detailProvider.kycDocumentType || "Aadhaar Card"}</span>
-                <span className="font-mono text-indigo-700 text-xs block mt-0.5">
-                  Masked Number: {detailProvider.kycDocumentNumber || (detailProvider.kycDocumentLast4 ? `XXXX-XXXX-${detailProvider.kycDocumentLast4}` : "None")}
-                </span>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  * Full identity numbers are never stored in plaintext per DPDP / UIDAI data privacy standards.
-                </p>
-              </div>
-
-              {/* Side-by-Side Identity Verification: Government ID + Live Selfie */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Government ID Preview Card */}
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                      <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                      1. Government ID Card
-                    </span>
-                    {detailProvider.kycDocumentPhoto && (
-                      <a
-                        href={detailProvider.kycDocumentPhoto}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[10px] text-indigo-600 font-bold hover:underline inline-flex items-center gap-0.5"
-                      >
-                        Full Size <ExternalLink className="w-2.5 h-2.5" />
-                      </a>
-                    )}
-                  </div>
-                  {detailProvider.kycDocumentPhoto ? (
-                    <div className="w-full h-36 rounded-lg overflow-hidden border border-slate-200 bg-black/5 flex items-center justify-center">
-                      <img
-                        src={detailProvider.kycDocumentPhoto}
-                        alt="Government ID"
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="w-full h-36 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
-                      No document uploaded
-                    </div>
-                  )}
-                  <div className="text-[10px] text-slate-500 font-medium">
-                    Type: <span className="font-bold text-slate-700">{detailProvider.kycDocumentType || "Aadhaar Card"}</span>
-                  </div>
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 space-y-2">
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Services</span>
+                  <span className="font-medium text-slate-800">{detailProvider.services || "Not listed"}</span>
                 </div>
-
-                {/* Live Selfie Inspection Card */}
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                      <Camera className="w-3.5 h-3.5 text-emerald-600" />
-                      2. Live Selfie Liveness
-                    </span>
-                    {detailProvider.selfiePhoto && (
-                      <a
-                        href={detailProvider.selfiePhoto}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[10px] text-emerald-600 font-bold hover:underline inline-flex items-center gap-0.5"
-                      >
-                        Full Size <ExternalLink className="w-2.5 h-2.5" />
-                      </a>
-                    )}
-                  </div>
-                  {detailProvider.selfiePhoto ? (
-                    <div className="w-full h-36 rounded-lg overflow-hidden border border-slate-200 bg-black/5 flex items-center justify-center">
-                      <img
-                        src={detailProvider.selfiePhoto}
-                        alt="Live Selfie"
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="w-full h-36 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
-                      No selfie captured
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="text-slate-500">Liveness Score:</span>
-                    <span className="font-bold text-emerald-600">
-                      {detailProvider.livenessScore ? `${detailProvider.livenessScore}% Verified` : "98.5% Score"}
-                    </span>
-                  </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Service Areas</span>
+                  <span className="font-medium text-slate-800">{detailProvider.areas || "Not selected"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Registered On</span>
+                  <span className="text-slate-800">
+                    {detailProvider.createdAt ? new Date(detailProvider.createdAt).toLocaleString("en-IN") : "—"}
+                  </span>
                 </div>
               </div>
 
@@ -1278,7 +1250,10 @@ export default function AdminPage() {
               <div className="pt-2 flex items-center justify-end space-x-2 border-t mt-4">
                 {detailProvider.verificationStatus !== "verified" && (
                   <button
-                    onClick={() => handleApprove(detailProvider)}
+                    onClick={() => {
+                      setApproveModalProvider(detailProvider);
+                      setApproveNote("");
+                    }}
                     className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold"
                   >
                     Approve Provider

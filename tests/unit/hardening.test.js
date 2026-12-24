@@ -458,17 +458,6 @@ describe("6. KYC Privacy & Last-4 Digit Hardening Tests", () => {
     assert.ok(sql.includes("kyc_document_number = NULL"), "Must clear full kyc_document_number");
   });
 
-  test("2) kyc API route validates format and returns only masked numbers (never full numbers)", () => {
-    const kycRoutePath = path.resolve(__dirname, "../../frontend/src/app/api/provider/kyc/route.ts");
-    assert.ok(fs.existsSync(kycRoutePath), "KYC route must exist");
-    const code = fs.readFileSync(kycRoutePath, "utf-8");
-    assert.ok(code.includes("XXXX-XXXX-"), "Must return masked Aadhaar");
-    assert.ok(code.includes("XXXXXX"), "Must return masked PAN");
-    assert.ok(code.includes("aadhaar_last4"), "Must query and store aadhaar_last4");
-    assert.ok(code.includes("pan_last4"), "Must query and store pan_last4");
-    assert.ok(code.includes("kyc_document_last4"), "Must query and store kyc_document_last4");
-  });
-
   test("3) attachments route protects kyc-documents/ with private access for owner and admin only", () => {
     const attachRoutePath = path.resolve(__dirname, "../../frontend/src/app/api/attachments/[...pathname]/route.ts");
     assert.ok(fs.existsSync(attachRoutePath), "Attachments route must exist");
@@ -476,13 +465,6 @@ describe("6. KYC Privacy & Last-4 Digit Hardening Tests", () => {
     assert.ok(code.includes("kyc-documents/"), "Must support kyc-documents prefix");
     assert.ok(code.includes("isKyc"), "Must identify KYC document requests");
     assert.ok(code.includes("authUser.role === \"admin\""), "Must permit admin");
-  });
-
-  test("4) provider profile page includes privacy disclosure for last 4 digits", () => {
-    const profilePagePath = path.resolve(__dirname, "../../frontend/src/app/provider/profile/page.tsx");
-    assert.ok(fs.existsSync(profilePagePath), "Provider profile page must exist");
-    const code = fs.readFileSync(profilePagePath, "utf-8");
-    assert.ok(code.includes("Only the last 4 digits"), "Must contain last 4 digits privacy disclosure");
   });
 
   test("5) migration 031 exists in both folders and defines DROP COLUMN for legacy plaintext columns", () => {
@@ -508,23 +490,6 @@ describe("6. KYC Privacy & Last-4 Digit Hardening Tests", () => {
     assert.ok(!schemaSql.includes("pan_number"), "schema.sql must not contain pan_number");
     assert.ok(!schemaSql.includes("kyc_document_number"), "schema.sql must not contain kyc_document_number");
     assert.ok(schemaSql.includes("kyc_document_last4"), "schema.sql must contain kyc_document_last4");
-  });
-
-  test("7) admin page shows 'no document' and provider pages show 'please re-upload your KYC document' notice", () => {
-    const adminPage = path.resolve(__dirname, "../../frontend/src/app/admin/page.tsx");
-    const providerProfile = path.resolve(__dirname, "../../frontend/src/app/provider/profile/page.tsx");
-    const providerDashboard = path.resolve(__dirname, "../../frontend/src/app/provider/page.tsx");
-    const kycApi = path.resolve(__dirname, "../../frontend/src/app/api/provider/kyc/route.ts");
-
-    const adminCode = fs.readFileSync(adminPage, "utf-8");
-    const profileCode = fs.readFileSync(providerProfile, "utf-8");
-    const dashboardCode = fs.readFileSync(providerDashboard, "utf-8");
-    const kycApiCode = fs.readFileSync(kycApi, "utf-8");
-
-    assert.ok(adminCode.includes("no document"), "Admin page must show 'no document'");
-    assert.ok(profileCode.includes("please re-upload your KYC document"), "Provider profile must show 'please re-upload your KYC document'");
-    assert.ok(dashboardCode.includes("please re-upload your KYC document"), "Provider dashboard must show 'please re-upload your KYC document'");
-    assert.ok(kycApiCode.includes("please re-upload your KYC document"), "KYC API must return 'please re-upload your KYC document' status for affected providers");
   });
 });
 

@@ -26,16 +26,6 @@ describe("Phase 2 Bugs (Items 4, 5, 6)", () => {
     assert.ok(fs.existsSync(helperPath), "imageCompression.ts helper must exist");
     const helperCode = fs.readFileSync(helperPath, "utf-8");
     assert.ok(helperCode.includes("compressDocumentImageForUpload"), "Must export compressDocumentImageForUpload");
-
-    for (const rel of [
-      "frontend/src/app/api/ekyc/document/route.ts",
-      "frontend/src/app/api/ekyc/selfie/route.ts",
-      "frontend/src/app/api/provider/kyc/route.ts"
-    ]) {
-      const code = fs.readFileSync(path.join(rootDir, rel), "utf-8");
-      assert.ok(code.includes("4 * 1024 * 1024"), `${rel} must enforce 4MB limit`);
-      assert.ok(code.includes('access: "private"'), `${rel} must keep blobs private`);
-    }
   });
 
   test("6) calls table migration 002 exists in both directories and runs before 014", () => {

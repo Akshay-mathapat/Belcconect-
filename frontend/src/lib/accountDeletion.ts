@@ -140,6 +140,64 @@ export async function performAccountDeletionTx(
       [userId]
     );
 
+    // 8.5. Purge any legacy KYC database records and private blob files for this provider
+    const legacyBlobPaths: string[] = [];
+    const extractAttachmentPathname = (urlVal: unknown) => {
+      if (typeof urlVal !== "string") return;
+      const prefix = "/api/attachments/";
+      if (urlVal.startsWith(prefix)) {
+        legacyBlobPaths.push(urlVal.slice(prefix.length));
+      }
+    };
+
+    try {
+      await client.query("SAVEPOINT kyc_cleanup_sp");
+      const spDocRes = await client.query(
+        "SELECT kyc_document_photo FROM public.service_providers WHERE id = $1",
+        [userId]
+      );
+      if (spDocRes.rows[0]?.kyc_document_photo) {
+        extractAttachmentPathname(spDocRes.rows[0].kyc_document_photo);
+      }
+
+      const pkRes = await client.query("SELECT id FROM public.provider_kyc WHERE provider_id = $1", [userId]);
+      const kycIds = pkRes.rows.map((r: any) => r.id);
+      if (kycIds.length > 0) {
+        const docsRes = await client.query(
+          "SELECT document_photo_url, document_back_photo_url FROM public.provider_kyc_documents WHERE kyc_id = ANY($1)",
+          [kycIds]
+        );
+        for (const d of docsRes.rows) {
+          extractAttachmentPathname(d.document_photo_url);
+          extractAttachmentPathname(d.document_back_photo_url);
+        }
+        const slfRes = await client.query(
+          "SELECT selfie_url FROM public.provider_kyc_selfies WHERE kyc_id = ANY($1)",
+          [kycIds]
+        );
+        for (const s of slfRes.rows) {
+          extractAttachmentPathname(s.selfie_url);
+        }
+
+        await client.query("DELETE FROM public.provider_kyc_audit_logs WHERE kyc_id = ANY($1)", [kycIds]);
+        await client.query("DELETE FROM public.provider_kyc_selfies WHERE kyc_id = ANY($1)", [kycIds]);
+        await client.query("DELETE FROM public.provider_kyc_documents WHERE kyc_id = ANY($1)", [kycIds]);
+        await client.query("DELETE FROM public.provider_kyc WHERE id = ANY($1)", [kycIds]);
+      }
+      await client.query("RELEASE SAVEPOINT kyc_cleanup_sp");
+    } catch {
+      await client.query("ROLLBACK TO SAVEPOINT kyc_cleanup_sp").catch(() => {});
+    }
+
+    if (legacyBlobPaths.length > 0) {
+      try {
+        const { del } = await import("@vercel/blob");
+        await del(legacyBlobPaths);
+      } catch {
+        // Non-fatal in local/test environments without BLOB_READ_WRITE_TOKEN
+      }
+    }
+
     // 9. Delete service provider record
     await client.query("DELETE FROM public.service_providers WHERE id = $1", [userId]);
 

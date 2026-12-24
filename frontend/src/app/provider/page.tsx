@@ -330,31 +330,22 @@ export default function ProviderDashboardPage() {
             {profile.verificationStatus === "verified" ? (
               <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-200 bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-400/30 flex items-center gap-1.5">
                 <CheckCircle className="w-3 h-3 text-emerald-400" />
-                {t("serviceProvider.verifiedExpert")}
+                Approved Provider
               </span>
-            ) : (!profile.kycDocumentPhoto && (profile.kycDocumentType || profile.kycDocumentNumber || profile.verificationStatus === "pending" || profile.kycStatus === "please re-upload your KYC document")) ? (
+            ) : profile.verificationStatus === "rejected" ? (
               <Link
                 href="/provider/profile"
-                className="text-[11px] font-bold uppercase tracking-widest text-amber-200 bg-amber-500/30 px-3 py-1 rounded-full border border-amber-400/40 flex items-center gap-1.5 animate-pulse"
-                title="please re-upload your KYC document"
+                className="text-[11px] font-bold uppercase tracking-widest text-rose-200 bg-rose-500/30 px-3 py-1 rounded-full border border-rose-400/40 flex items-center gap-1.5"
+                title={profile.rejectionReason || "Profile rejected by admin"}
               >
-                <AlertCircle className="w-3 h-3 text-amber-300" />
-                please re-upload your KYC document
+                <AlertCircle className="w-3 h-3 text-rose-300" />
+                Rejected
               </Link>
-            ) : profile.verificationStatus === "pending" || profile.kycStatus === "Pending" ? (
+            ) : (
               <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200 bg-amber-500/20 px-3 py-1 rounded-full border border-amber-400/30 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                Verification Pending
+                Pending Approval
               </span>
-            ) : (
-              <Link
-                href="/provider/profile"
-                className="text-[11px] font-bold uppercase tracking-widest text-zinc-200 bg-white/10 hover:bg-white/20 px-3 py-1 rounded-full border border-white/20 flex items-center gap-1.5 transition-colors"
-                title="Complete KYC profile to get verified"
-              >
-                <span className="w-2 h-2 rounded-full bg-zinc-400" />
-                Unverified
-              </Link>
             )}
             <span className="text-xs text-blue-100 font-medium">| {t("serviceProvider.belagaviZone")}</span>
             {areaCoverageSummary && (
@@ -446,30 +437,48 @@ export default function ProviderDashboardPage() {
         </div>
       </motion.div>
 
-      {/* ── 1.5. Verification Visibility Notice (when not yet verified) ── */}
+      {/* ── 1.5. Verification Visibility Notice (when not yet approved) ── */}
       {profile.verificationStatus !== "verified" && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div
+          className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            profile.verificationStatus === "rejected"
+              ? "border-rose-500/30 bg-rose-500/10"
+              : "border-amber-500/30 bg-amber-500/10"
+          }`}
+        >
           <div className="flex items-start gap-3">
-            <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+            <ShieldAlert
+              className={`h-5 w-5 flex-shrink-0 mt-0.5 ${
+                profile.verificationStatus === "rejected"
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-amber-600 dark:text-amber-400"
+              }`}
+            />
             <div>
               <h3 className="text-sm font-bold text-foreground">
-                {profile.verificationStatus === "pending" || profile.kycStatus === "Pending"
-                  ? "Verification Pending Admin Approval"
-                  : "Complete Verification to Appear in Customer Search"}
+                {profile.verificationStatus === "rejected"
+                  ? "Application Rejected by Admin"
+                  : "Pending Admin Approval"}
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                {profile.verificationStatus === "pending" || profile.kycStatus === "Pending"
-                  ? "Your documents are under review. Once approved by an admin, customers in your selected areas can discover and book your services."
-                  : "Customers can only book verified providers. Submit your eKYC verification so your services go live across your selected Belagavi areas."}
+                {profile.verificationStatus === "rejected"
+                  ? (profile.rejectionReason
+                      ? `Reason: ${profile.rejectionReason}. Update your profile details and contact BelConnect support for re-review.`
+                      : "Your provider profile was rejected. Update your profile details and contact BelConnect support for re-review.")
+                  : "Complete your profile, services, and service areas. Once an admin verifies you directly (by phone or in person) and approves your account, customers can discover, book, chat, and call you."}
               </p>
             </div>
           </div>
           <Link
-            href="/provider/ekyc"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 text-xs font-bold shadow-sm transition-colors whitespace-nowrap flex-shrink-0 min-h-[44px]"
+            href="/provider/profile"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl text-white px-4 py-2.5 text-xs font-bold shadow-sm transition-colors whitespace-nowrap flex-shrink-0 min-h-[44px] ${
+              profile.verificationStatus === "rejected"
+                ? "bg-rose-600 hover:bg-rose-700"
+                : "bg-amber-600 hover:bg-amber-700"
+            }`}
           >
             <ShieldCheck className="h-4 w-4" />
-            <span>{profile.verificationStatus === "pending" || profile.kycStatus === "Pending" ? "Check eKYC Status" : "Verify Now"}</span>
+            <span>Complete Profile</span>
           </Link>
         </div>
       )}

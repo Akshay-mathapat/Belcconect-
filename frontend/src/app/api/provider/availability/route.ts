@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
     const providerId = authUser.userId;
     const res = await query(
-      "SELECT id, is_available, is_verified, verification_status FROM service_providers WHERE id = $1",
+      "SELECT id, is_available, is_verified, verification_status, rejection_reason FROM service_providers WHERE id = $1",
       [providerId]
     );
 
@@ -29,14 +29,15 @@ export async function GET(request: Request) {
     }
 
     const row = res.rows[0];
-    const verificationStatus = row.verification_status || "unverified";
-    const isVerified = verificationStatus === "verified";
+    const verificationStatus = row.verification_status || "pending";
+    const isVerified = verificationStatus === "verified" || row.is_verified === true;
     return NextResponse.json({
       success: true,
       providerId: row.id,
       isAvailable: Boolean(row.is_available),
       isVerified,
-      verificationStatus
+      verificationStatus,
+      rejectionReason: row.rejection_reason || null
     });
   } catch (error: any) {
     console.error("Error fetching provider availability from PostgreSQL:", error);

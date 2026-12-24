@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       const [recentCallCount, providerRes] = await Promise.all([
         getUserRateLimitCount(authenticatedUserId, 1),
         query(
-          `SELECT id, name, is_available FROM service_providers WHERE id = $1`,
+          `SELECT id, name, is_available, verification_status, is_verified FROM service_providers WHERE id = $1`,
           [providerId]
         ).catch(() => ({ rows: [] }))
       ]);
@@ -79,6 +79,25 @@ export async function POST(request: Request) {
 
       if (providerRes.rows.length === 0) {
         return NextResponse.json({ error: "Service provider not found" }, { status: 404 });
+      }
+
+      const targetProvider = providerRes.rows[0];
+      const isApproved = targetProvider.verification_status === "verified" || targetProvider.is_verified === true;
+      if (!isApproved) {
+        const activeBookingRes = await query(
+          `SELECT id FROM bookings
+           WHERE customer_id = $1 AND provider_id = $2
+             AND status IN ('Pending', 'Accepted', 'Confirmed', 'OnTheWay', 'On The Way', 'Arrived', 'Started', 'In Progress')
+           LIMIT 1`,
+          [authenticatedUserId, providerId]
+        ).catch(() => ({ rows: [] }));
+
+        if (activeBookingRes.rows.length === 0) {
+          return NextResponse.json(
+            { error: "This service provider is pending admin approval and cannot receive enquiry calls yet." },
+            { status: 403 }
+          );
+        }
       }
 
       const receiverId = providerRes.rows[0].id as string;
