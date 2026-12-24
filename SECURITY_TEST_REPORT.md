@@ -44,3 +44,11 @@
 - **Security Headers (`127.0.0.1:3097`)**: `Content-Security-Policy` present, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
 - **Dependency Audit (`npm audit --omit=dev --audit-level=high`)**: Backend `0` vulnerabilities; Frontend `10` transitive vulnerabilities (6 moderate `glob`/`minimatch` in `@google-cloud/firestore-api`, 4 high `zod <4.6.6` in `@vercel/blob@2.x` requiring breaking `@vercel/blob@3.0.1` upgrade).
 - **Database SSL**: `DATABASE_CA_CERT` support is verified in `db.ts`; production CA certificate configuration remains pending.
+
+### Dependency Vulnerability Breakdown (`npm audit --omit=dev`)
+
+- **Before & After Safe Fix**: `npm audit fix` (without `--force`) left **10 production vulnerabilities** (`6` moderate, `4` high) because all 10 sit inside major-version or upstream transitive trees:
+  1. `glob` (`9.0.0 - 13.0.7`, `GHSA-3g3m-2fjr-6pw4`) & `minimatch` (`7.0.0 - 11.0.7`, `GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4`): 6 moderate findings via `@google-cloud/firestore-api` -> `rimraf`/`gaxios`/`google-gax` (transitive of `firebase-admin`). **Not reachable at runtime**: BelConnect uses `firebase-admin` solely for FCM push notifications (`messaging().sendEachForMulticast()`), never Firestore filesystem globbing.
+  2. `zod` (`<4.6.6`, `GHSA-mrhx-c7xc-m3w5`): 4 high findings via `@vercel/cli-config <=0.3.5` -> `@vercel/oidc` -> `@vercel/blob@2.8.0`. Resolving requires breaking upgrade `@vercel/blob@3.0.1` (`npm audit fix --force`, deferred pending upload/storage regression approval).
+  3. `tar` (`<=8.0.1`, high): devDependency only via `@capacitor/cli`, not shipped in production runtime.
+- **OWASP ZAP**: Not installed locally; automated security checks covered via `audit-csrf-write-routes.js` (67/67 pass), `tests/unit/hardening.test.js`, `phase4-feedback-system.test.js`, and PostgreSQL isolation suites.

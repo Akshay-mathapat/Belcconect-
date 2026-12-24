@@ -22,3 +22,17 @@
 
 - **Chromium, Firefox, WebKit**: `0` `pageerror`s across navigation, back/forward, and refresh.
 - **Light & Dark Themes (`/feedback`)**: `0` errors in both color schemes.
+
+### `axe-core` WCAG 2.2 AA Audit (`1280x800`, Real Local Server)
+
+| Route | `axe-core` Passes | Violations | Details |
+| --- | --- | --- | --- |
+| `/` | 27 | **0** | Clean |
+| `/auth` | 26 | **0** | Clean |
+| `/jobs` | 26 | **0** | Clean |
+| `/feedback` | 29 | **0** | Clean |
+| `/help` | 27 | **0** | Clean |
+| `/services` | 27 | **1 rule (43 nodes)** | `color-contrast` (serious) on muted badge/label text |
+| `/admin` | 25 | **1 rule (1 node)** | `color-contrast` (serious) |
+
+- **Limitation**: `lighthouse` CLI and `OWASP ZAP` are not installed in this local environment; Playwright PerformanceObserver metrics and `scripts/audit-csrf-write-routes.js` + `npm audit` were executed instead.
