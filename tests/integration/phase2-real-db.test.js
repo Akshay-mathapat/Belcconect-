@@ -125,10 +125,11 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
       [serviceA, provA, serviceLegacy, provLegacy]
     );
 
-    provASessionToken = (await sessionModule.createSession(provA, "provider", { userAgent: "test" })).rawToken;
-    provBSessionToken = (await sessionModule.createSession(provB, "provider", { userAgent: "test" })).rawToken;
-    custASessionToken = (await sessionModule.createSession(custA, "user", { userAgent: "test" })).rawToken;
-    custBSessionToken = (await sessionModule.createSession(custB, "user", { userAgent: "test" })).rawToken;
+    const queryRunner = (sql, params = []) => pool.query(sql, params);
+    provASessionToken = (await sessionModule.createSession({ userId: provA, role: "provider", client: "web", ip: "127.0.0.1" }, queryRunner)).rawToken;
+    provBSessionToken = (await sessionModule.createSession({ userId: provB, role: "provider", client: "web", ip: "127.0.0.1" }, queryRunner)).rawToken;
+    custASessionToken = (await sessionModule.createSession({ userId: custA, role: "user", client: "web", ip: "127.0.0.1" }, queryRunner)).rawToken;
+    custBSessionToken = (await sessionModule.createSession({ userId: custB, role: "user", client: "web", ip: "127.0.0.1" }, queryRunner)).rawToken;
   });
 
   after(async () => {
@@ -215,6 +216,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         category: "Electrical",
         date: "2027-02-08",
         time: "10:00 AM - 11:00 AM",
+        workDescription: "Install ceiling fan in living room",
         address: "Tilakwadi, Belagavi",
         idempotencyKey: `p2-valid-${Date.now()}`,
       })
@@ -229,6 +231,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         category: "Electrical",
         date: "2027-02-08",
         time: "01:00 PM - 02:00 PM",
+        workDescription: "Install ceiling fan during break",
         address: "Shahapur, Belagavi",
       })
     );
@@ -242,6 +245,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         category: "Electrical",
         date: "2027-02-08",
         time: "07:00 PM - 08:00 PM",
+        workDescription: "Install ceiling fan after hours",
         address: "Shahapur, Belagavi",
       })
     );
@@ -255,6 +259,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         category: "Electrical",
         date: "2027-02-15",
         time: "10:00 AM - 11:00 AM",
+        workDescription: "Install ceiling fan on holiday",
         address: "Shahapur, Belagavi",
       })
     );
@@ -268,6 +273,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         category: "Electrical",
         date: "2027-02-14",
         time: "11:00 AM - 12:00 PM",
+        workDescription: "Install ceiling fan on special Sunday hours",
         address: "Tilakwadi, Belagavi",
       })
     );
@@ -281,6 +287,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
         category: "Electrical",
         date: "2027-02-09",
         time: "10:00 AM - 11:00 AM",
+        workDescription: "Repair legacy switchboard wiring",
         address: "Camp, Belagavi",
       })
     );
@@ -295,6 +302,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
           category: "Electrical",
           date: "2027-02-16",
           time: "10:00 AM - 11:00 AM",
+          workDescription: "Concurrent booking test A",
           address: "Belagavi",
         })
       ),
@@ -305,6 +313,7 @@ suite("Phase 2 Real PostgreSQL Integration & Regression Tests", () => {
           category: "Electrical",
           date: "2027-02-16",
           time: "10:00 AM - 11:00 AM",
+          workDescription: "Concurrent booking test B",
           address: "Belagavi",
         })
       ),
