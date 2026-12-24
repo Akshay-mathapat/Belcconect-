@@ -14,7 +14,8 @@
 | Server-side opaque sessions & Bearer token `client='android'` enforcement | `tests/unit/phase3a-auth.test.js` | Passed (`6/6`) |
 | Backend internal secret timing-safe check & chat socket participant auth | `tests/unit/phase1-backend-security.test.js` | Passed (`4/4`) |
 | PWA Service Worker bypasses `/api/*`, private routes, RSC payloads, `private`/`no-store` headers | `tests/unit/pwa.test.js`, Playwright (`127.0.0.1:3098`) | Passed |
-| `db.ts` test-mode remote-host guard & `DATABASE_CA_CERT` support | `tests/unit/db-guard.test.js`, `phase1-audit-fixes.test.js` | Passed (`4/4`) |
+| `db.ts` test-mode remote-host guard & `DATABASE_CA_CERT` (`rejectUnauthorized: true`) | `tests/unit/db-guard.test.js`, `phase1-audit-fixes.test.js` | Passed (`5/5`) |
+| `useAuthStore` `onRehydrateStorage` upgrade scrubbing (`usersList` & web `token`) | `tests/unit/phase1-audit-fixes.test.js`, Playwright (`127.0.0.1:3098`) | Passed |
 | `/api/feedback` rate limiting & sanitized `500` errors | `tests/unit/phase1-audit-fixes.test.js` | Passed |
 
 ## Blockers / Unexecuted Live Tests

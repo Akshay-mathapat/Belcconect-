@@ -26,10 +26,18 @@ describe("Phase 1 Audit Fixes (AUD-001, AUD-002, AUD-003, AUD-006)", () => {
     const activeStatuses = new Set(["requested", "pending", "accepted", "confirmed", "ontheway", "arrived", "started", "in progress"]);
     const rows = [];
 
-    function createBooking({ customerId, providerId, date, time, idempotencyKey }) {
+    function createBooking({ customerId, providerId, date, time, serviceName = "Plumbing", idempotencyKey }) {
       if (idempotencyKey) {
         const replay = rows.find((r) => r.customerId === customerId && r.idempotencyKey === idempotencyKey);
-        if (replay) return { status: 200, idempotentReplay: true, booking: replay };
+        if (replay) {
+          const matches =
+            replay.providerId === providerId &&
+            replay.date === date &&
+            replay.time.toLowerCase() === time.toLowerCase() &&
+            replay.serviceName.toLowerCase() === serviceName.toLowerCase();
+          if (!matches) return { status: 409, error: "Idempotency key reused with different request data" };
+          return { status: 200, idempotentReplay: true, booking: replay };
+        }
       }
       const conflict = rows.find(
         (r) =>
@@ -39,7 +47,7 @@ describe("Phase 1 Audit Fixes (AUD-001, AUD-002, AUD-003, AUD-006)", () => {
           activeStatuses.has(r.status.toLowerCase())
       );
       if (conflict) return { status: 409, error: "Slot already booked" };
-      const created = { id: `B-${rows.length + 1}`, customerId, providerId, date, time, status: "Requested", idempotencyKey };
+      const created = { id: `B-${rows.length + 1}`, customerId, providerId, date, time, serviceName, status: "Requested", idempotencyKey };
       rows.push(created);
       return { status: 200, idempotentReplay: false, booking: created };
     }
@@ -51,6 +59,10 @@ describe("Phase 1 Audit Fixes (AUD-001, AUD-002, AUD-003, AUD-006)", () => {
     const rReplay = createBooking({ customerId: "c1", providerId: "p1", date: "2026-12-30", time: "10:00 AM", idempotencyKey: "k1" });
     assert.strictEqual(rReplay.idempotentReplay, true);
     assert.strictEqual(rows.length, 1);
+
+    // Reuse of same idempotencyKey with different booking data is rejected with 409
+    const rMismatch = createBooking({ customerId: "c1", providerId: "p1", date: "2026-12-31", time: "11:00 AM", idempotencyKey: "k1" });
+    assert.strictEqual(rMismatch.status, 409);
 
     // Concurrent second customer on same slot is rejected with 409
     const r2 = createBooking({ customerId: "c2", providerId: "p1", date: "2026-12-30", time: "10:00 AM", idempotencyKey: "k2" });
@@ -69,6 +81,7 @@ describe("Phase 1 Audit Fixes (AUD-001, AUD-002, AUD-003, AUD-006)", () => {
     const partializeBlock = code.slice(partializeIdx, partializeIdx + 500);
     assert.ok(!partializeBlock.includes("usersList: state.usersList"), "Must not persist usersList");
     assert.ok(partializeBlock.includes("_omittedToken"), "Must omit token from web localStorage persistence");
+    assert.ok(code.includes("onRehydrateStorage"), "Must scrub legacy usersList and web token on upgrade hydration");
   });
 
   test("AUD-003: sw.js bumps cache, bypasses RSC, and respects Cache-Control private/no-store", () => {
@@ -90,5 +103,26 @@ describe("Phase 1 Audit Fixes (AUD-001, AUD-002, AUD-003, AUD-006)", () => {
 
     const availCode = fs.readFileSync(path.join(rootDir, "frontend/src/app/api/provider/availability/route.ts"), "utf-8");
     assert.ok(!availCode.includes("error: error.message"), "/api/provider/availability GET must not expose raw error.message");
+  });
+
+  test("AUD-006 behavioral: db.ts activates rejectUnauthorized: true when DATABASE_CA_CERT is configured", async () => {
+    const dbPath = path.resolve(rootDir, "frontend/src/lib/db.ts");
+    const saved = { ...process.env };
+    try {
+      process.env.NODE_ENV = "production";
+      delete process.env.BELCONNECT_TEST_MODE;
+      process.env.DATABASE_URL = "postgresql://user:pass@dpg-example.singapore-postgres.render.com:5432/belconnect";
+      process.env.DATABASE_CA_CERT = "-----BEGIN CERTIFICATE-----\\nTESTCERT\\n-----END CERTIFICATE-----";
+      delete globalThis.postgresPool;
+      delete require.cache[require.resolve(dbPath)];
+      const dbMod = require(dbPath);
+      const pool = dbMod.getPool();
+      assert.strictEqual(pool.options.ssl.rejectUnauthorized, true, "Must enforce rejectUnauthorized: true with DATABASE_CA_CERT");
+      assert.ok(pool.options.ssl.ca.includes("BEGIN CERTIFICATE"), "Must pass decoded CA certificate");
+      await pool.end().catch(() => {});
+    } finally {
+      process.env = saved;
+      delete globalThis.postgresPool;
+    }
   });
 });

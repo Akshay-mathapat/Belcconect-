@@ -13,8 +13,8 @@
 | ESLint | `npm run lint` | 1 | 0 | 0 | 0 errors (858 pre-existing warnings) |
 | Next.js Production Build | `npm run build` | 1 | 0 | 0 | 115 static/dynamic routes built |
 | Backend Syntax | `node -c backend/src/server.js` | 1 | 0 | 0 | Exit code 0 |
-| Full Unit Test Suite | `node --test --experimental-loader=./scripts/node-ts-resolver.mjs tests/unit/*.test.js` | 229 | 2 | 0 | 2 pre-existing failures only (`android/.../capacitor.config.json` domain check; missing `TEST_DATABASE_URL` password in `hardening.test.js` test 6) |
-| Playwright Browser Check | `verify_phase1_browser.mjs` against `127.0.0.1:3098` | 1 | 0 | 0 | Verified `belconnect-cache-v4`, RSC & `Cache-Control` checks, 0 desktop/mobile overflow, 0 page errors |
+| Full Unit Test Suite | `node --test --experimental-loader=./scripts/node-ts-resolver.mjs tests/unit/*.test.js` | 230 | 2 | 0 | 2 pre-existing failures only (`android/.../capacitor.config.json` domain check; missing `TEST_DATABASE_URL` password in `hardening.test.js` test 6) |
+| Playwright Browser Check | `verify_phase1_browser.mjs` against `127.0.0.1:3098` | 1 | 0 | 0 | Verified `belconnect-cache-v4`, RSC & `Cache-Control` checks, `onRehydrateStorage` scrubbing of legacy `usersList` & web `token`, 0 desktop/mobile overflow, 0 page errors |
 | Local DB Migration & Live Concurrency | `run-migrations.js --target test` | — | — | Blocked | Waiting on `TEST_DATABASE_URL` in `.env` |
 | Physical Android / iPhone Device Tests | — | — | — | Pending | Not executed in this environment |
 

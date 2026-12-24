@@ -529,17 +529,31 @@ export async function POST(request: Request) {
 
       if (cleanIdempotencyKey) {
         const idemRes = await client.query(
-          `SELECT id FROM bookings WHERE customer_id = $1 AND idempotency_key = $2 LIMIT 1`,
+          `SELECT id, provider_id, date, time, service_name FROM bookings WHERE customer_id = $1 AND idempotency_key = $2 LIMIT 1`,
           [validCustomerId, cleanIdempotencyKey]
         );
         if (idemRes.rows.length > 0) {
+          const prev = idemRes.rows[0];
+          const matchesRequest =
+            String(prev.provider_id) === validProviderId &&
+            String(prev.date) === cleanDate &&
+            String(prev.time || "").trim().toLowerCase() === cleanTime.toLowerCase() &&
+            String(prev.service_name || "").trim().toLowerCase() === authoritativeServiceName.toLowerCase();
+
           await client.query("ROLLBACK");
+          if (!matchesRequest) {
+            return NextResponse.json(
+              { error: "Idempotency key has already been used for a different booking request." },
+              { status: 409 }
+            );
+          }
+
           const existingBookingRes = await query(
             `SELECT b.*, c.name AS customer_name, c.phone AS customer_phone, c.avatar AS customer_photo,
                     COALESCE(b.destination_address, 'No address provided') AS address
              FROM bookings b LEFT JOIN customers c ON b.customer_id = c.id
              WHERE b.id = $1 LIMIT 1`,
-            [idemRes.rows[0].id]
+            [prev.id]
           );
           return NextResponse.json({
             success: true,

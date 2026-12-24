@@ -704,6 +704,24 @@ export const useAuthStore = create<AuthState>()(
         // On web/PWA, omit bearer token from localStorage persistence (rely on HTTP-only session cookie)
         const { token: _omittedToken, ...safeUser } = state.currentUser;
         return { currentUser: safeUser };
+      },
+      onRehydrateStorage: () => (rehydratedState) => {
+        if (!rehydratedState) return;
+        // Scrub legacy persisted usersList and web tokens on upgrade from older versions
+        rehydratedState.usersList = [];
+        const isNative = typeof window !== "undefined" && nativeCallBridge.isNative();
+        if (!isNative && rehydratedState.currentUser && "token" in rehydratedState.currentUser) {
+          const { token: _omittedToken, ...safeUser } = rehydratedState.currentUser;
+          rehydratedState.currentUser = safeUser as AuthUser;
+          try {
+            if (typeof window !== "undefined") {
+              localStorage.setItem(
+                "belconnect-auth-store",
+                JSON.stringify({ state: { currentUser: safeUser }, version: 0 })
+              );
+            }
+          } catch {}
+        }
       }
     }
   )

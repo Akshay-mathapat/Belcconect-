@@ -15,9 +15,15 @@
   - Added PostgreSQL transaction (`BEGIN` / `COMMIT` / `ROLLBACK`) with `pg_advisory_xact_lock` on `(provider_id, date, time)` and migration `040` adding `idempotency_key` + unique partial index `idx_bookings_active_slot_unique` (excluding `cancelled`, `rejected`, `declined`, `expired`, `providernoshow`, `customernoshow`, `completed` so rebooking after cancellation works).
   - Validated `YYYY-MM-DD` date (`>= today` in `Asia/Kolkata`) and non-empty time slot.
   - Fetched authoritative `service_providers.name` and verified the requested service against `services WHERE provider_id = $1`.
-  - Added `x-idempotency-key` / `idempotencyKey` support in `/api/bookings` and `/book`.
-- **Verification**: `tests/unit/phase1-audit-fixes.test.js` (static + behavioral concurrency/idempotency/cancel+rebook simulation), `tests/unit/hardening.test.js` Sections 4 & 9, `tsc --noEmit`, `npm run build`.
-- **Status**: Resolved (live DB concurrency test pending `TEST_DATABASE_URL`).
+  - Added `x-idempotency-key` / `idempotencyKey` support in `/api/bookings` and `/book` (returning `409 Conflict` if an idempotency key is reused with different provider/date/time/service).
+  - **Migration `040` Rollback / Recovery**:
+    ```sql
+    DROP INDEX IF EXISTS public.idx_bookings_active_slot_unique;
+    DROP INDEX IF EXISTS public.idx_bookings_idempotency_key;
+    ALTER TABLE public.bookings DROP COLUMN IF EXISTS idempotency_key;
+    ```
+- **Verification**: `tests/unit/phase1-audit-fixes.test.js` (static + behavioral concurrency/idempotency/mismatch/cancel+rebook simulation), `tests/unit/hardening.test.js` Sections 4 & 9, `tsc --noEmit`, `npm run build`.
+- **Status**: Resolved in code (live PostgreSQL concurrency & migration `040` execution blocked until `TEST_DATABASE_URL` is configured in `.env`).
 
 ### AUD-002 — Authentication Store Privacy
 - **Module**: Client Auth State
