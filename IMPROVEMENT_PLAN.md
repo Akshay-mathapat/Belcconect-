@@ -5,7 +5,7 @@
 
 ---
 
-## Phase 1 — Critical Bug Fixes & Security Hardening
+## Phase 1 — Critical Bug Fixes & Security Hardening *(Completed — Verified)*
 1. **Booking Concurrency & Lifecycle (`AUD-001`)**:
    - Wrap booking creation in `frontend/src/app/api/bookings/route.ts` in a PostgreSQL transaction (`BEGIN` / `COMMIT` / `ROLLBACK`) with `pg_advisory_xact_lock` keyed on `(provider_id, date)`.
    - Add migration `040_booking_concurrency_and_schedules.sql` adding a unique partial index on active bookings (`provider_id, date, time` where `status NOT IN ('Cancelled', 'Rejected', 'Declined', 'Expired')`) and an optional `idempotency_key` column.

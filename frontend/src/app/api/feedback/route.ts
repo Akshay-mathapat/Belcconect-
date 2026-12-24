@@ -2,6 +2,7 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 const ALLOWED_FEEDBACK_CATEGORIES = [
   "general",
@@ -15,6 +16,11 @@ const ALLOWED_FEEDBACK_CATEGORIES = [
 export async function POST(request: Request) {
   const csrfError = await assertCsrfOrigin(request);
   if (csrfError) return csrfError;
+
+  const rateLimit = await checkRateLimit(request, 10, 15 * 60 * 1000);
+  if (!rateLimit.isAllowed && rateLimit.response) {
+    return rateLimit.response;
+  }
 
   try {
     const authUser = await getAuthenticatedUser(request);
@@ -78,6 +84,6 @@ export async function POST(request: Request) {
     });
   } catch (error: any) {
     console.error("Error submitting app feedback:", error);
-    return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to submit feedback. Please try again later." }, { status: 500 });
   }
 }

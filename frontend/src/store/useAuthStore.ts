@@ -188,10 +188,10 @@ export const useAuthStore = create<AuthState>()(
                 localStorage.setItem("user_id", user.id);
               }
             }
-            set((state) => ({
-              usersList: [...state.usersList, user],
+            set({
+              usersList: [user],
               currentUser: user
-            }));
+            });
             return { success: true, user };
           } else {
             return { success: false, error: data.error || "Registration failed" };
@@ -251,13 +251,7 @@ export const useAuthStore = create<AuthState>()(
               } catch {}
             }
 
-            set((state) => {
-              const exists = state.usersList.some((u) => u.id === user.id);
-              const list = exists
-                ? state.usersList.map((u) => (u.id === user.id ? user : u))
-                : [...state.usersList, user];
-              return { currentUser: user, usersList: list };
-            });
+            set({ currentUser: user, usersList: [user] });
 
             // If user has customer role, asynchronously load saved addresses via authenticated endpoint
             if (user.role === "user") {
@@ -659,7 +653,7 @@ export const useAuthStore = create<AuthState>()(
           }
         } catch {}
 
-        set({ currentUser: null, isCheckingSession: false, sessionChecked: true });
+        set({ currentUser: null, usersList: [], isCheckingSession: false, sessionChecked: true });
 
         if (typeof window !== "undefined") {
           detachPushSubscriptionOnLogout(currentToken).catch(() => {});
@@ -699,10 +693,18 @@ export const useAuthStore = create<AuthState>()(
     {
       name: "belconnect-auth-store",
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({
-        currentUser: state.currentUser,
-        usersList: state.usersList
-      })
+      partialize: (state) => {
+        if (!state.currentUser) {
+          return { currentUser: null };
+        }
+        const isNative = typeof window !== "undefined" && nativeCallBridge.isNative();
+        if (isNative) {
+          return { currentUser: state.currentUser };
+        }
+        // On web/PWA, omit bearer token from localStorage persistence (rely on HTTP-only session cookie)
+        const { token: _omittedToken, ...safeUser } = state.currentUser;
+        return { currentUser: safeUser };
+      }
     }
   )
 );

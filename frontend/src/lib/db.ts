@@ -217,13 +217,15 @@ export function getPool(): Pool {
     `[Database] Creating PostgreSQL pool host=${hostInfo} max=${poolMax}`
   );
 
+  const caCert = (process.env.DATABASE_CA_CERT || "").trim().replace(/\\n/g, "\n");
+
   globalThis.postgresPool = new Pool({
     connectionString,
 
     ssl: useSsl
-      ? {
-          rejectUnauthorized: false,
-        }
+      ? caCert
+        ? { ca: caCert, rejectUnauthorized: true }
+        : { rejectUnauthorized: false }
       : false,
 
     /**

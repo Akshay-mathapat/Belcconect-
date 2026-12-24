@@ -285,8 +285,14 @@ function BookingFlow() {
         }
       }
 
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? `bk-${crypto.randomUUID()}`
+          : `bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
       const headers: Record<string, string> = {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "x-idempotency-key": idempotencyKey
       };
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
@@ -318,7 +324,8 @@ function BookingFlow() {
           destinationAddress: finalDestAddress,
           destinationLandmark: finalDestLandmark,
           destinationInstructions: finalDestInstructions,
-          workDescription: workDescription.trim()
+          workDescription: workDescription.trim(),
+          idempotencyKey
         })
       });
 

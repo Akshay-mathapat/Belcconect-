@@ -1,6 +1,6 @@
 import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { query, getClient } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { normalizeIndianPhone } from "@/lib/validations";
 import { throttledExpireStaleBookings, lazyExpireUserBookings } from "@/lib/bookingExpiry";
@@ -267,6 +267,34 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
+    const cleanDate = typeof date === "string" ? date.trim() : "";
+    const cleanTime = typeof time === "string" ? time.trim() : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+      return NextResponse.json({ error: "Invalid booking date format (expected YYYY-MM-DD)." }, { status: 400 });
+    }
+    const [yr, mo, dy] = cleanDate.split("-").map(Number);
+    const parsedCheck = new Date(Date.UTC(yr, mo - 1, dy));
+    if (
+      parsedCheck.getUTCFullYear() !== yr ||
+      parsedCheck.getUTCMonth() !== mo - 1 ||
+      parsedCheck.getUTCDate() !== dy
+    ) {
+      return NextResponse.json({ error: "Invalid calendar date." }, { status: 400 });
+    }
+    // Compare against current date in IST (Asia/Kolkata)
+    const todayIst = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+    if (cleanDate < todayIst) {
+      return NextResponse.json({ error: "Cannot book an appointment in the past." }, { status: 400 });
+    }
+    if (!cleanTime || cleanTime.length > 60) {
+      return NextResponse.json({ error: "A valid appointment time slot is required." }, { status: 400 });
+    }
+
     const cleanWorkDescription = typeof workDescription === "string" ? workDescription.trim() : "";
     if (!cleanWorkDescription) {
       return NextResponse.json(
@@ -301,8 +329,12 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    let authoritativeProviderName = "Service Provider";
     try {
-      const proCheck = await query("SELECT id, is_available, verification_status FROM service_providers WHERE id = $1 LIMIT 1", [validProviderId]);
+      const proCheck = await query(
+        "SELECT id, name, is_available, verification_status FROM service_providers WHERE id = $1 LIMIT 1",
+        [validProviderId]
+      );
       if (proCheck.rows.length === 0) {
         return NextResponse.json({ error: "Invalid service provider account" }, { status: 400 });
       }
@@ -318,6 +350,7 @@ export async function POST(request: Request) {
           { status: 409 }
         );
       }
+      authoritativeProviderName = String(proCheck.rows[0].name || "Service Provider").trim();
     } catch (e: unknown) {
       return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid service provider account" }, { status: 400 });
     }
@@ -441,88 +474,148 @@ export async function POST(request: Request) {
         savedAddress.delivery_instructions || null;
     }
 
-    // Check if the requested time slot is already booked for this date & provider
-    if (date && time) {
-      const existingCheck = await query(
-        `SELECT id FROM bookings 
-         WHERE date = $1 
-           AND (time = $2 OR time ILIKE $3)
-           AND provider_id = $4
-           AND (status IS NULL OR LOWER(status) NOT IN ('cancelled', 'rejected'))
+    // Verify selected provider offers the requested service & retrieve authoritative service/category
+    let authoritativeServiceName = String(serviceName).trim();
+    let finalCategory = typeof category === "string" && category.trim() ? category.trim().toLowerCase() : "general";
+    const requestedServiceId = typeof body.serviceId === "string" ? body.serviceId.trim() : "";
+
+    const providerServicesRes = await query(
+      `SELECT id, name, category FROM services WHERE provider_id = $1 AND is_available IS NOT FALSE`,
+      [validProviderId]
+    );
+    if (providerServicesRes.rows.length > 0) {
+      const needle = authoritativeServiceName.toLowerCase();
+      const matchedService = providerServicesRes.rows.find((s: any) => {
+        if (requestedServiceId && String(s.id) === requestedServiceId) return true;
+        const sName = String(s.name || "").trim().toLowerCase();
+        const sCat = String(s.category || "").trim().toLowerCase();
+        return sName === needle || sCat === needle || sName.includes(needle) || needle.includes(sName);
+      });
+      if (!matchedService) {
+        return NextResponse.json(
+          { error: "Selected provider does not offer the requested service." },
+          { status: 400 }
+        );
+      }
+      authoritativeServiceName = String(matchedService.name || authoritativeServiceName);
+      finalCategory = String(matchedService.category || finalCategory);
+    } else {
+      const lowerName = authoritativeServiceName.toLowerCase();
+      if (lowerName.includes("electric") || lowerName.includes("fan") || lowerName.includes("wiring") || lowerName.includes("switch")) {
+        finalCategory = "electrical";
+      } else if (lowerName.includes("plumb") || lowerName.includes("leak") || lowerName.includes("pipe") || lowerName.includes("tap") || lowerName.includes("water")) {
+        finalCategory = "plumbing";
+      } else if (lowerName.includes("clean") || lowerName.includes("dust") || lowerName.includes("sofa") || lowerName.includes("sweep") || lowerName.includes("maid")) {
+        finalCategory = "cleaning";
+      } else if (lowerName.includes("ac ") || lowerName.includes("air condition") || lowerName.includes("filter")) {
+        finalCategory = "ac repair";
+      }
+    }
+
+    const rawIdemKey = request.headers.get("x-idempotency-key") || body.idempotencyKey;
+    const cleanIdempotencyKey =
+      typeof rawIdemKey === "string" && rawIdemKey.trim().length > 0
+        ? rawIdemKey.trim().slice(0, 128)
+        : null;
+
+    // Transactional booking creation with advisory lock + idempotency
+    const client = await getClient();
+    let bookingId = "";
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        `booking:${validProviderId}:${cleanDate}:${cleanTime.toLowerCase()}`
+      ]);
+
+      if (cleanIdempotencyKey) {
+        const idemRes = await client.query(
+          `SELECT id FROM bookings WHERE customer_id = $1 AND idempotency_key = $2 LIMIT 1`,
+          [validCustomerId, cleanIdempotencyKey]
+        );
+        if (idemRes.rows.length > 0) {
+          await client.query("ROLLBACK");
+          const existingBookingRes = await query(
+            `SELECT b.*, c.name AS customer_name, c.phone AS customer_phone, c.avatar AS customer_photo,
+                    COALESCE(b.destination_address, 'No address provided') AS address
+             FROM bookings b LEFT JOIN customers c ON b.customer_id = c.id
+             WHERE b.id = $1 LIMIT 1`,
+            [idemRes.rows[0].id]
+          );
+          return NextResponse.json({
+            success: true,
+            idempotentReplay: true,
+            booking: mapRowToBooking(existingBookingRes.rows[0])
+          });
+        }
+      }
+
+      const existingCheck = await client.query(
+        `SELECT id FROM bookings
+         WHERE date = $1
+           AND LOWER(TRIM(time)) = LOWER($2)
+           AND provider_id = $3
+           AND (status IS NULL OR LOWER(status) NOT IN ('cancelled', 'rejected', 'declined', 'expired', 'providernoshow', 'customernoshow', 'completed'))
          LIMIT 1`,
-        [date, time, `%${time}%`, validProviderId]
+        [cleanDate, cleanTime, validProviderId]
       );
 
       if (existingCheck.rows.length > 0) {
+        await client.query("ROLLBACK");
         return NextResponse.json(
           { error: "This time slot has already been booked. Please select a different timing." },
           { status: 409 }
         );
       }
-    }
 
-    let finalCategory = category || "General";
+      const seqRes = await client.query("SELECT nextval('booking_number_seq') AS n");
+      bookingId = `B-${seqRes.rows[0].n}`;
 
-    try {
-      const serviceLookup = await query(
-        "SELECT category FROM services WHERE name = $1 OR name ILIKE $2 LIMIT 1",
-        [serviceName, serviceName]
+      const insertRes = await client.query(
+        `INSERT INTO bookings (
+          id, customer_id, provider_id, provider_name, service_name, category,
+          date, time, status, work_description, service_address_id, destination_latitude, destination_longitude,
+          destination_place_id, destination_address, destination_landmark, destination_instructions, idempotency_key
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+        RETURNING id`,
+        [
+          bookingId,
+          validCustomerId,
+          validProviderId,
+          authoritativeProviderName,
+          authoritativeServiceName,
+          finalCategory,
+          cleanDate,
+          cleanTime,
+          "Requested",
+          cleanWorkDescription,
+          snapServiceAddressId,
+          snapDestLat,
+          snapDestLng,
+          snapDestPlaceId,
+          snapDestAddress,
+          snapDestLandmark,
+          snapDestInstructions,
+          cleanIdempotencyKey
+        ]
       );
-      if (serviceLookup.rows.length > 0) {
-        finalCategory = serviceLookup.rows[0].category;
-      } else {
-        const lowerName = serviceName.toLowerCase();
-        if (lowerName.includes("electric") || lowerName.includes("fan") || lowerName.includes("wiring") || lowerName.includes("switch")) {
-          finalCategory = "electrical";
-        } else if (lowerName.includes("plumb") || lowerName.includes("leak") || lowerName.includes("pipe") || lowerName.includes("tap") || lowerName.includes("water")) {
-          finalCategory = "plumbing";
-        } else if (lowerName.includes("clean") || lowerName.includes("dust") || lowerName.includes("sofa") || lowerName.includes("sweep") || lowerName.includes("maid")) {
-          finalCategory = "cleaning";
-        } else if (lowerName.includes("ac ") || lowerName.includes("air condition") || lowerName.includes("filter")) {
-          finalCategory = "ac repair";
-        } else {
-          finalCategory = "general";
-        }
+
+      if (insertRes.rowCount !== 1) {
+        await client.query("ROLLBACK");
+        return NextResponse.json({ error: "Booking creation failed" }, { status: 503 });
       }
-    } catch (e) {
-      console.error("Error looking up service category:", e);
-    }
 
-    const seqRes = await query("SELECT nextval('booking_number_seq') AS n");
-const bookingId = `B-${seqRes.rows[0].n}`;
-
-    const finalDestAddress = destinationAddress || address || "No address provided";
-
-    const insertRes = await query(
-      `INSERT INTO bookings (
-        id, customer_id, provider_id, provider_name, service_name, category, 
-        date, time, status, work_description, service_address_id, destination_latitude, destination_longitude,
-        destination_place_id, destination_address, destination_landmark, destination_instructions
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-      RETURNING id`,
-      [
-        bookingId,
-        validCustomerId,
-        validProviderId,
-        providerName || "Ramesh Sharma",
-        serviceName,
-        finalCategory,
-        date,
-        time || "10:00 AM",
-        "Requested",
-        cleanWorkDescription,
-        snapServiceAddressId,
-snapDestLat,
-snapDestLng,
-snapDestPlaceId,
-snapDestAddress,
-snapDestLandmark,
-snapDestInstructions
-      ]
-    );
-
-    if (insertRes.rowCount !== 1) {
-      return NextResponse.json({ error: "Booking creation failed" }, { status: 503 });
+      await client.query("COMMIT");
+    } catch (txErr: any) {
+      await client.query("ROLLBACK").catch(() => {});
+      if (txErr?.code === "23505") {
+        return NextResponse.json(
+          { error: "This time slot has already been booked. Please select a different timing." },
+          { status: 409 }
+        );
+      }
+      throw txErr;
+    } finally {
+      client.release();
     }
 
     // Auto-create a brand new clean conversation for this booking

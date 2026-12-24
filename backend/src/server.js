@@ -117,9 +117,14 @@ const useSsl =
     !DATABASE_URL.includes("localhost")
   );
 
+const caCert = (process.env.DATABASE_CA_CERT || "").trim().replace(/\\n/g, "\n");
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: useSsl ? { rejectUnauthorized: false } : false,
+  ssl: useSsl
+    ? caCert
+      ? { ca: caCert, rejectUnauthorized: true }
+      : { rejectUnauthorized: false }
+    : false,
   max: 10,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,

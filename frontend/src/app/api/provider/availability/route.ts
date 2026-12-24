@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error("Error fetching provider availability from PostgreSQL:", error);
-    return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to fetch provider availability." }, { status: 500 });
   }
 }
 
@@ -115,6 +115,6 @@ export async function PATCH(request: Request) {
     });
   } catch (error: any) {
     console.error("Error updating provider availability in PostgreSQL:", error);
-    return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to update provider availability." }, { status: 500 });
   }
 }

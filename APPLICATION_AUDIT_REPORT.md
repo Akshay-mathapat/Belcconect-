@@ -36,7 +36,7 @@ BelConnect has a solid core architecture (opaque server-side PostgreSQL sessions
   5. `services` lookup (`SELECT category FROM services WHERE name = $1 ...`) does not verify `provider_id = validProviderId`, allowing a customer to book a service not offered by that provider.
   6. Booking time is not validated against provider working hours / holidays.
 - **Expected Behavior**: Atomic transaction with advisory lock + unique active-slot constraint, idempotency, date/time validation, authoritative DB provider/service lookup, and schedule validation.
-- **Status**: Open (Planned in Phase 1A)
+- **Status**: **Resolved** in Phase 1 (`040_booking_concurrency_and_idempotency.sql`, `bookings/route.ts`, `book/page.tsx`)
 
 ### AUD-002 — `useAuthStore` Persists `usersList` and Auth Token in `localStorage`
 - **Severity**: **High**
@@ -44,7 +44,7 @@ BelConnect has a solid core architecture (opaque server-side PostgreSQL sessions
 - **Affected File**: `frontend/src/store/useAuthStore.ts`
 - **Root Cause**: `persist` `partialize` stores `usersList` and `currentUser.token` in `localStorage`, and `logout()` does not clear `usersList`, retaining prior account metadata on shared devices.
 - **Expected Behavior**: Only minimal non-sensitive active user state (or session-validated state) is kept, and logout/account-switch clears all previous user data.
-- **Status**: Open (Planned in Phase 1B)
+- **Status**: **Resolved** in Phase 1 (`useAuthStore.ts`)
 
 ### AUD-003 — Service Worker Does Not Check `Cache-Control: private` / `no-store` or RSC Requests
 - **Severity**: **High**
@@ -52,7 +52,7 @@ BelConnect has a solid core architecture (opaque server-side PostgreSQL sessions
 - **Affected File**: `frontend/public/sw.js`
 - **Root Cause**: While `PRIVATE_OR_SENSITIVE_PREFIXES` bypasses `/api/` and authenticated routes, `fetch` handler does not inspect `networkResponse.headers.get("Cache-Control")` for `private` or `no-store` and does not explicitly skip Next.js RSC (`?_rsc=` / `RSC: 1`) payloads.
 - **Expected Behavior**: Never cache `private`, `no-store`, or RSC/personalized responses, and bump cache version to purge legacy entries.
-- **Status**: Open (Planned in Phase 1C)
+- **Status**: **Resolved** in Phase 1 (`frontend/public/sw.js`)
 
 ### AUD-004 — Provider Calendar Uses Hardcoded Month, Dates & Sample Indicators
 - **Severity**: **High**
@@ -76,7 +76,7 @@ BelConnect has a solid core architecture (opaque server-side PostgreSQL sessions
 - **Affected Files**: `frontend/src/lib/db.ts`, `backend/src/server.js`, `frontend/src/lib/session.ts`, `frontend/src/app/api/provider/availability/route.ts`, `frontend/src/app/api/feedback/route.ts`
 - **Root Cause**: Cloud SSL config always sets `rejectUnauthorized: false` without supporting a configured CA certificate (`DATABASE_CA_CERT`), and a few routes return raw `error.message` on `500` errors. `POST /api/feedback` also lacks rate limiting.
 - **Expected Behavior**: Support verified CA certificate when configured, sanitize `500` error messages, and rate-limit `/api/feedback`.
-- **Status**: Open (Planned in Phase 1D & 1E)
+- **Status**: **Resolved** in Phase 1 (`db.ts`, `backend/src/server.js`, `api/feedback/route.ts`, `api/provider/availability/route.ts`)
 
 ### AUD-007 — Account Deletion Does Not Purge `app_feedback` or `support_requests`
 - **Severity**: **Medium**

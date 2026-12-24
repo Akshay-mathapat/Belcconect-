@@ -1,6 +1,6 @@
 // BelConnect Service Worker - PWA Caching & Web Push Notifications
 
-const CACHE_NAME = "belconnect-cache-v3";
+const CACHE_NAME = "belconnect-cache-v4";
 const STATIC_ASSETS = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -109,22 +109,32 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Private APIs, Auth, Bookings, Account, Provider, Payments, Socket.IO & LiveKit
-  // STRICT BYPASS RULE: Never intercept or cache sensitive routes or API responses
-  if (isSensitivePath(url.pathname)) {
+  // 2. Private APIs, Auth, Bookings, Account, Provider, Payments, Socket.IO, LiveKit & Next.js RSC payloads
+  // STRICT BYPASS RULE: Never intercept or cache sensitive routes, API responses, or RSC payloads
+  const acceptHeader = request.headers.get("accept") || "";
+  const isRscRequest =
+    url.searchParams.has("_rsc") ||
+    request.headers.get("RSC") === "1" ||
+    acceptHeader.includes("text/x-component");
+  if (isSensitivePath(url.pathname) || isRscRequest) {
     return;
   }
 
-  // 3. HTML / Navigation pages -> NETWORK-FIRST with offline.html fallback (never cache sensitive HTML)
-  if (request.mode === "navigate" || request.headers.get("accept")?.includes("text/html")) {
+  // 3. HTML / Navigation pages -> NETWORK-FIRST with offline.html fallback (never cache sensitive/private/no-store HTML)
+  if (request.mode === "navigate" || acceptHeader.includes("text/html")) {
     event.respondWith(
       fetch(request)
         .then((networkResponse) => {
-          if (
+          const cacheControl = (networkResponse?.headers?.get("Cache-Control") || "").toLowerCase();
+          const hasSetCookie = networkResponse?.headers?.has("Set-Cookie");
+          const isCacheable =
             networkResponse &&
             networkResponse.status === 200 &&
-            PUBLIC_CACHEABLE_HTML_ROUTES.has(url.pathname)
-          ) {
+            !cacheControl.includes("private") &&
+            !cacheControl.includes("no-store") &&
+            !hasSetCookie &&
+            PUBLIC_CACHEABLE_HTML_ROUTES.has(url.pathname);
+          if (isCacheable) {
             const responseClone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
           }
