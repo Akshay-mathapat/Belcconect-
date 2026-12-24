@@ -8,6 +8,41 @@ export interface DeletionResult {
 }
 
 /**
+ * Delete user-scoped feedback and support requests inside the active transaction.
+ * Uses SAVEPOINTs so minimal schemas that omit optional tables do not abort the tx.
+ */
+export async function purgeFeedbackAndSupportForUser(
+  client: PoolClient,
+  userId: string
+): Promise<void> {
+  const statements = [
+    {
+      savepoint: "sp_del_app_feedback",
+      sql: "DELETE FROM public.app_feedback WHERE user_id = $1",
+    },
+    {
+      savepoint: "sp_del_support_requests",
+      sql: "DELETE FROM public.support_requests WHERE user_id = $1",
+    },
+  ];
+
+  for (const { savepoint, sql } of statements) {
+    await client.query(`SAVEPOINT ${savepoint}`);
+    try {
+      await client.query(sql, [userId]);
+      await client.query(`RELEASE SAVEPOINT ${savepoint}`);
+    } catch (err: unknown) {
+      await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+      const code = (err as { code?: string })?.code;
+      // 42P01 = undefined_table (minimal test schemas); rethrow unexpected DB errors.
+      if (code !== "42P01") {
+        throw err;
+      }
+    }
+  }
+}
+
+/**
  * Execute all deletion and anonymization operations for an account inside a single DB transaction.
  * Ensures reviews, chats, calls, and past bookings never block or orphan data.
  */
@@ -71,6 +106,9 @@ export async function performAccountDeletionTx(
       "UPDATE public.bookings SET customer_name = 'Deleted Customer', customer_phone = '0000000000', customer_address = 'Redacted', customer_id = 'deleted_customer' WHERE customer_id = $1",
       [userId]
     );
+
+    // 7b. Delete user-scoped feedback and support requests
+    await purgeFeedbackAndSupportForUser(client, userId);
 
     // 8. Delete customer record
     await client.query("DELETE FROM public.customers WHERE id = $1", [userId]);
@@ -198,6 +236,9 @@ export async function performAccountDeletionTx(
       }
     }
 
+    // 8b. Delete user-scoped feedback and support requests
+    await purgeFeedbackAndSupportForUser(client, userId);
+
     // 9. Delete service provider record
     await client.query("DELETE FROM public.service_providers WHERE id = $1", [userId]);
 
@@ -250,6 +291,9 @@ export async function performAccountDeletionTx(
     // 7. Password reset records
     await client.query("DELETE FROM public.password_reset_otps WHERE user_id = $1", [userId]);
     await client.query("DELETE FROM public.password_reset_sessions WHERE user_id = $1", [userId]);
+
+    // 7b. Delete user-scoped feedback and support requests
+    await purgeFeedbackAndSupportForUser(client, userId);
 
     // 8. Delete job provider record
     await client.query("DELETE FROM public.job_providers WHERE id = $1", [userId]);

@@ -38,11 +38,18 @@ interface ProviderStoreState {
   notifications: ProviderNotification[];
   conversations: ChatConversation[];
   schedule: AvailabilitySchedule[];
+  unavailableDates: string[];
+  specialHours: Record<string, { date: string; closed?: boolean; start?: string; end?: string }>;
   
   // Actions
   toggleOnlineStatus: () => Promise<void> | void;
   setAvailability: (available: boolean) => Promise<boolean>;
   fetchProviderAvailability: () => Promise<void>;
+  saveProviderSchedule: (payload?: {
+    schedule?: AvailabilitySchedule[];
+    unavailableDates?: string[];
+    specialHours?: Record<string, { date: string; closed?: boolean; start?: string; end?: string }>;
+  }) => Promise<{ success: boolean; warnings?: string[]; error?: string }>;
   fetchProviderKyc: () => Promise<void>;
   updateBookingStatus: (id: string, status: BookingStatus) => Promise<void>;
   deleteBooking: (id: string) => Promise<void>;
@@ -103,27 +110,7 @@ const initialSchedule: AvailabilitySchedule[] = [
   { day: "Sunday", isWorking: true, startTime: "09:00", endTime: "19:00", breakStart: "13:00", breakEnd: "14:00" }
 ];
 
-const initialConversations: ChatConversation[] = [
-  {
-    bookingId: "B-1001",
-    customerName: "Akshay Mathapati",
-    customerPhoto: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-    customerPhone: "+91 98765 43210",
-    lastMessage: "Hi Rohan, are you available today for the fan installation?",
-    lastMessageTime: "10:15 AM",
-    unreadCount: 0,
-    messages: [
-      {
-        id: "msg-1",
-        bookingId: "B-1001",
-        sender: "customer",
-        text: "Hi Rohan, are you available today for the fan installation?",
-        timestamp: "10:15 AM",
-        isRead: true
-      }
-    ]
-  }
-];
+const initialConversations: ChatConversation[] = [];
 
 export const useProviderStore = create<ProviderStoreState>()(
   persist(
@@ -138,6 +125,8 @@ export const useProviderStore = create<ProviderStoreState>()(
       notifications: [],
       conversations: initialConversations,
       schedule: initialSchedule,
+      unavailableDates: [],
+      specialHours: {},
 
       toggleOnlineStatus: async () => {
         const profile = get().profile;
@@ -230,8 +219,21 @@ export const useProviderStore = create<ProviderStoreState>()(
             if (data.success) {
               set((state) => {
                 const vStatus = data.verificationStatus || state.profile.verificationStatus || "unverified";
+                const mappedSchedule: AvailabilitySchedule[] = Array.isArray(data.weeklySchedule) && data.weeklySchedule.length > 0
+                  ? data.weeklySchedule.map((d: any) => ({
+                      day: d.day,
+                      isWorking: Boolean(d.active),
+                      startTime: d.start || "09:00",
+                      endTime: d.end || "18:00",
+                      breakStart: d.breakStart || undefined,
+                      breakEnd: d.breakEnd || undefined
+                    }))
+                  : state.schedule;
                 return {
                   isOnline: Boolean(data.isAvailable),
+                  schedule: mappedSchedule,
+                  unavailableDates: Array.isArray(data.unavailableDates) ? data.unavailableDates : [],
+                  specialHours: data.specialHours && typeof data.specialHours === "object" ? data.specialHours : {},
                   profile: {
                     ...state.profile,
                     isAvailable: Boolean(data.isAvailable),
@@ -244,6 +246,58 @@ export const useProviderStore = create<ProviderStoreState>()(
           }
         } catch (e: any) {
           console.warn("Provider availability fetch retry:", e?.message || e);
+        }
+      },
+
+      saveProviderSchedule: async (payload) => {
+        const currentState = get();
+        const activeSchedule = payload?.schedule ?? currentState.schedule;
+        const activeUnavailable = payload?.unavailableDates ?? currentState.unavailableDates;
+        const activeSpecial = payload?.specialHours ?? currentState.specialHours;
+
+        const weeklySchedule = activeSchedule.map((s) => ({
+          day: s.day,
+          active: s.isWorking,
+          start: s.startTime,
+          end: s.endTime,
+          breakStart: s.breakStart || null,
+          breakEnd: s.breakEnd || null
+        }));
+
+        try {
+          const currentUser = useAuthStore.getState().currentUser;
+          const token = currentUser?.token || getStoredAuthToken();
+          const headers: Record<string, string> = { "Content-Type": "application/json" };
+          if (currentUser?.id) headers["x-user-id"] = currentUser.id;
+          if (token) headers["Authorization"] = `Bearer ${token}`;
+
+          const res = await authFetch("/api/provider/availability", {
+            method: "PUT",
+            headers,
+            credentials: "include",
+            body: JSON.stringify({
+              weeklySchedule,
+              unavailableDates: activeUnavailable,
+              specialHours: activeSpecial
+            })
+          });
+
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            return { success: false, error: data.error || "Failed to save working schedule." };
+          }
+
+          set({
+            schedule: activeSchedule,
+            unavailableDates: Array.isArray(data.unavailableDates) ? data.unavailableDates : activeUnavailable,
+            specialHours: data.specialHours || activeSpecial
+          });
+          return {
+            success: true,
+            warnings: Array.isArray(data.warnings) ? data.warnings : []
+          };
+        } catch {
+          return { success: false, error: "Network error while saving working schedule." };
         }
       },
 
@@ -635,7 +689,11 @@ export const useProviderStore = create<ProviderStoreState>()(
     }),
     {
       name: "belconnect-provider-storage-v2",
-      storage: createJSONStorage(() => localStorage)
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        profile: state.profile,
+        isOnline: state.isOnline
+      })
     }
   )
 );

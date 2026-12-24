@@ -37,11 +37,38 @@ function formatTimeLabel(val: string): string {
 }
 
 export default function AvailabilityPage() {
-  const { schedule, updateAvailabilitySchedule, isOnline, setAvailability, fetchProviderAvailability, profile } = useProviderStore();
+  const {
+    schedule,
+    unavailableDates,
+    specialHours,
+    updateAvailabilitySchedule,
+    isOnline,
+    setAvailability,
+    fetchProviderAvailability,
+    saveProviderSchedule,
+    profile
+  } = useProviderStore();
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [scheduleWarnings, setScheduleWarnings] = useState<string[]>([]);
+  const [localUnavailableDates, setLocalUnavailableDates] = useState<string[]>(unavailableDates || []);
+  const [newUnavailableDate, setNewUnavailableDate] = useState("");
+  const [localSpecialHours, setLocalSpecialHours] = useState<Record<string, { date: string; closed?: boolean; start?: string; end?: string }>>(specialHours || {});
+  const [specialDateInput, setSpecialDateInput] = useState("");
+  const [specialStartInput, setSpecialStartInput] = useState("09:00");
+  const [specialEndInput, setSpecialEndInput] = useState("18:00");
   const [selectedPreset, setSelectedPreset] = useState("");
   const [togglingAvailability, setTogglingAvailability] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState<{ text: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    setLocalUnavailableDates(unavailableDates || []);
+  }, [unavailableDates]);
+
+  useEffect(() => {
+    setLocalSpecialHours(specialHours || {});
+  }, [specialHours]);
 
   useEffect(() => {
     fetchProviderAvailability().catch((err) => {
@@ -80,9 +107,26 @@ export default function AvailabilityPage() {
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setSavingSchedule(true);
+    setSavedSuccess(false);
+    setScheduleError(null);
+    setScheduleWarnings([]);
+    const res = await saveProviderSchedule({
+      schedule,
+      unavailableDates: localUnavailableDates,
+      specialHours: localSpecialHours
+    });
+    setSavingSchedule(false);
+    if (!res.success) {
+      setScheduleError(res.error || "Could not save working schedule.");
+      return;
+    }
+    if (res.warnings && res.warnings.length > 0) {
+      setScheduleWarnings(res.warnings);
+    }
     setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2000);
+    setTimeout(() => setSavedSuccess(false), 3500);
   };
 
   const handleApplyPreset = (presetValue: string) => {
@@ -339,12 +383,148 @@ export default function AvailabilityPage() {
           ))}
         </div>
 
+        {/* Unavailable Dates & Special Hours */}
+        <div className="pt-4 border-t border-border grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 rounded-xl bg-muted/20 border border-border space-y-3">
+            <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-amber-600" />
+              <span>Temporary Unavailable Dates (Holidays)</span>
+            </h4>
+            <div className="flex gap-2">
+              <input
+                type="date"
+                value={newUnavailableDate}
+                onChange={(e) => setNewUnavailableDate(e.target.value)}
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-card border border-border text-xs text-foreground"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (newUnavailableDate && !localUnavailableDates.includes(newUnavailableDate)) {
+                    setLocalUnavailableDates([...localUnavailableDates, newUnavailableDate].sort());
+                    setNewUnavailableDate("");
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-card border border-border hover:bg-muted text-xs font-bold text-foreground"
+              >
+                Add
+              </button>
+            </div>
+            {localUnavailableDates.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {localUnavailableDates.map((d) => (
+                  <span key={d} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-semibold">
+                    {d}
+                    <button
+                      type="button"
+                      onClick={() => setLocalUnavailableDates(localUnavailableDates.filter((x) => x !== d))}
+                      className="hover:text-rose-800 font-bold"
+                      aria-label={`Remove ${d}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="p-4 rounded-xl bg-muted/20 border border-border space-y-3">
+            <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-blue-600" />
+              <span>Special Date Working Hours</span>
+            </h4>
+            <div className="flex flex-wrap gap-2 items-center">
+              <input
+                type="date"
+                value={specialDateInput}
+                onChange={(e) => setSpecialDateInput(e.target.value)}
+                className="px-2 py-1.5 rounded-lg bg-card border border-border text-xs text-foreground"
+              />
+              <input
+                type="time"
+                value={specialStartInput}
+                onChange={(e) => setSpecialStartInput(e.target.value)}
+                className="px-2 py-1.5 rounded-lg bg-card border border-border text-xs text-foreground"
+              />
+              <span className="text-xs text-muted-foreground">-</span>
+              <input
+                type="time"
+                value={specialEndInput}
+                onChange={(e) => setSpecialEndInput(e.target.value)}
+                className="px-2 py-1.5 rounded-lg bg-card border border-border text-xs text-foreground"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (specialDateInput && specialStartInput && specialEndInput) {
+                    setLocalSpecialHours({
+                      ...localSpecialHours,
+                      [specialDateInput]: {
+                        date: specialDateInput,
+                        closed: false,
+                        start: specialStartInput,
+                        end: specialEndInput
+                      }
+                    });
+                    setSpecialDateInput("");
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-card border border-border hover:bg-muted text-xs font-bold text-foreground"
+              >
+                Set
+              </button>
+            </div>
+            {Object.values(localSpecialHours).length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {Object.values(localSpecialHours).map((sh) => (
+                  <span key={sh.date} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[11px] font-semibold">
+                    {sh.date}: {sh.start}-{sh.end}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const copy = { ...localSpecialHours };
+                        delete copy[sh.date];
+                        setLocalSpecialHours(copy);
+                      }}
+                      className="hover:text-blue-800 font-bold"
+                      aria-label={`Remove ${sh.date}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {scheduleError && (
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-600 dark:text-rose-400">
+            {scheduleError}
+          </div>
+        )}
+
+        {scheduleWarnings.length > 0 && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 space-y-1">
+            <p className="font-bold">Schedule saved. Note: existing active bookings are preserved and overlap with your updated hours:</p>
+            <ul className="list-disc list-inside space-y-0.5">
+              {scheduleWarnings.map((w, idx) => (
+                <li key={idx}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="pt-4 border-t border-border flex justify-end">
           <button
+            type="button"
             onClick={handleSave}
-            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+            disabled={savingSchedule}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-60"
           >
-            Save Weekly Schedule
+            {savingSchedule && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>{savingSchedule ? "Saving..." : "Save Weekly Schedule"}</span>
           </button>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "@/lib/jwt";
 import { normalizeIndianPhone } from "@/lib/validations";
 import { throttledExpireStaleBookings, lazyExpireUserBookings } from "@/lib/bookingExpiry";
 import { sendPushToUser } from "@/lib/pushNotifications";
+import { isSlotAllowedBySchedule } from "@/lib/providerSchedule";
 
 // Helper to map DB row to Frontend Booking type
 function mapRowToBooking(row: any) {
@@ -526,6 +527,49 @@ export async function POST(request: Request) {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
         `booking:${validProviderId}:${cleanDate}:${cleanTime.toLowerCase()}`
       ]);
+
+      // Re-verify provider availability and working schedule inside transaction
+      let scheduleCheckRow: any = null;
+      try {
+        const schedRes = await client.query(
+          `SELECT is_available, weekly_schedule, unavailable_dates, special_hours
+           FROM service_providers WHERE id = $1 LIMIT 1`,
+          [validProviderId]
+        );
+        scheduleCheckRow = schedRes.rows[0];
+      } catch (schedErr: any) {
+        if (schedErr?.code === "42703") {
+          const fallbackRes = await client.query(
+            "SELECT is_available FROM service_providers WHERE id = $1 LIMIT 1",
+            [validProviderId]
+          );
+          scheduleCheckRow = fallbackRes.rows[0];
+        } else {
+          throw schedErr;
+        }
+      }
+      if (!scheduleCheckRow?.is_available) {
+        await client.query("ROLLBACK");
+        return NextResponse.json(
+          { error: "This provider is currently unavailable for new bookings. Please select another service provider." },
+          { status: 409 }
+        );
+      }
+      const scheduleAllowed = isSlotAllowedBySchedule(
+        scheduleCheckRow?.weekly_schedule
+          ? {
+              weeklySchedule: scheduleCheckRow.weekly_schedule,
+              unavailableDates: scheduleCheckRow.unavailable_dates || [],
+              specialHours: scheduleCheckRow.special_hours || {}
+            }
+          : null,
+        cleanDate,
+        cleanTime
+      );
+      if (!scheduleAllowed.allowed) {
+        await client.query("ROLLBACK");
+        return NextResponse.json({ error: scheduleAllowed.reason }, { status: 409 });
+      }
 
       if (cleanIdempotencyKey) {
         const idemRes = await client.query(

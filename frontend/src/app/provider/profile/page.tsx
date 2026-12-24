@@ -123,6 +123,8 @@ export default function ProviderProfilePage() {
     }
   };
   const [showSavedAlert, setShowSavedAlert] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
 
   // Account Deletion State
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -246,9 +248,13 @@ export default function ProviderProfilePage() {
     }
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (isSavingProfile) return;
+    setIsSavingProfile(true);
+    setProfileSaveError(null);
+    setShowSavedAlert(false);
+
     const parsedSkills = formData.skillsInput
       .split(",")
       .map((s) => s.trim())
@@ -265,15 +271,24 @@ export default function ProviderProfilePage() {
       languages: parsedLanguages.length > 0 ? parsedLanguages : profile.languages
     };
 
-    updateProfile(updatedProfileData);
-    updateAuthProfile({
-      name: updatedProfileData.name,
-      phone: updatedProfileData.phone,
-      avatar: updatedProfileData.photo
-    });
-    setIsEditing(false);
-    setShowSavedAlert(true);
-    setTimeout(() => setShowSavedAlert(false), 3000);
+    try {
+      const result = await updateAuthProfile({
+        name: updatedProfileData.name,
+        phone: updatedProfileData.phone,
+        avatar: updatedProfileData.photo
+      });
+      if (!result.ok) {
+        setProfileSaveError(result.error || "Failed to save profile changes.");
+        return;
+      }
+
+      updateProfile(updatedProfileData);
+      setIsEditing(false);
+      setShowSavedAlert(true);
+      setTimeout(() => setShowSavedAlert(false), 3000);
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   return (
@@ -305,6 +320,13 @@ export default function ProviderProfilePage() {
           <span>{isEditing ? t("serviceProvider.cancelEdit") : t("serviceProvider.editProfile")}</span>
         </button>
       </div>
+
+      {profileSaveError && (
+        <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-bold flex items-center gap-2 animate-fadeIn">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{profileSaveError}</span>
+        </div>
+      )}
 
       {showSavedAlert && (
         <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2 animate-fadeIn">
@@ -454,9 +476,10 @@ export default function ProviderProfilePage() {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-blue-600 text-white font-bold shadow-md hover:bg-blue-700 transition-all text-xs"
+              disabled={isSavingProfile}
+              className="w-full py-3.5 rounded-xl bg-blue-600 text-white font-bold shadow-md hover:bg-blue-700 disabled:opacity-60 transition-all text-xs cursor-pointer"
             >
-              {t("account.saveProfileChanges")}
+              {isSavingProfile ? "Saving..." : t("account.saveProfileChanges")}
             </button>
           </form>
         ) : (

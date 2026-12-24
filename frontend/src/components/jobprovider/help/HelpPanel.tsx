@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Search,
@@ -103,12 +104,12 @@ export function HelpPanel() {
         </div>
 
         <div className="flex items-center gap-2">
-          <a
-            href="tel:18001234567"
+          <Link
+            href="/support"
             className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-card text-slate-900 dark:text-white font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-2"
           >
-            <Phone className="h-4 w-4 text-blue-600" /> Helpline: 1800-JOB-CONNECT
-          </a>
+            <HelpCircle className="h-4 w-4 text-blue-600" /> Contact BelConnect Support
+          </Link>
         </div>
       </div>
 
@@ -131,12 +132,15 @@ export function HelpPanel() {
             <MessageSquare className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Employer Live Chat</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Average response time: 2 mins</p>
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Candidate Messages</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Reply directly to job applicants</p>
           </div>
-          <button className="w-full py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer">
-            Start Live Chat
-          </button>
+          <Link
+            href="/jobprovider/messages"
+            className="block w-full py-2 text-center text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+          >
+            Open Messages
+          </Link>
         </div>
 
         <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-card shadow-sm space-y-3">
@@ -144,12 +148,15 @@ export function HelpPanel() {
             <Mail className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Email Support</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">employers@belconnect.com</p>
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Support Ticket</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Submit an in-app support request</p>
           </div>
-          <button className="w-full py-2 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white hover:bg-slate-100 transition-colors cursor-pointer">
-            Send Email Ticket
-          </button>
+          <Link
+            href="/support"
+            className="block w-full py-2 text-center text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            Submit Support Request
+          </Link>
         </div>
 
         <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-card shadow-sm space-y-3">
@@ -157,12 +164,15 @@ export function HelpPanel() {
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Priority Recruiter Desk</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">For Enterprise Employers</p>
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Account &amp; Help Center</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Guides for employers &amp; accounts</p>
           </div>
-          <button className="w-full py-2 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white hover:bg-slate-100 transition-colors cursor-pointer">
-            Request Callback
-          </button>
+          <Link
+            href="/help"
+            className="block w-full py-2 text-center text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            Open Help Center
+          </Link>
         </div>
       </div>
 

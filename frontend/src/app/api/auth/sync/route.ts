@@ -37,6 +37,18 @@ export async function POST(request: Request) {
     const payload = body.user || body;
     const { name, phone, avatar } = payload;
 
+    let normalizedName: string | null = null;
+    if (name !== undefined && name !== null) {
+      const trimmedName = String(name).trim();
+      if (trimmedName.length < 2) {
+        return NextResponse.json(
+          { error: "Name must be at least 2 characters long." },
+          { status: 400 }
+        );
+      }
+      normalizedName = trimmedName;
+    }
+
     let targetPhone: string | null = null;
     if (phone !== undefined && phone !== null && phone !== "") {
       const normalized = normalizeIndianPhone(phone);
@@ -74,7 +86,7 @@ export async function POST(request: Request) {
        WHERE id = $4
        RETURNING id, email, name, phone, avatar`,
       [
-        name !== undefined ? name : null,
+        normalizedName,
         targetPhone !== null ? targetPhone : (phone !== undefined ? null : undefined),
         avatar !== undefined ? avatar : null,
         authUser.userId

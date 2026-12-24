@@ -123,3 +123,13 @@ BelConnect has a solid core architecture (opaque server-side PostgreSQL sessions
 - Microsoft Clarity completely removed (`c8e2c61`): zero third-party behavioral tracking.
 - Internal secret authorization hardened (`f90971e`): timing-safe comparison, no hardcoded fallback secrets, chat socket participant checks enforced.
 - Upload size limits (`28280fe`): client image compression + 4 MB server limit compatible with Vercel.
+
+
+---
+
+## Phase 2 — Complete Functional Corrections (`AUD-004`, `AUD-005`, `AUD-007`, `AUD-008`)
+
+- **AUD-004 (Dynamic Provider Calendar)**: **Resolved** — Replaced hardcoded month/year/dates in `frontend/src/app/provider/calendar/page.tsx` with `Asia/Kolkata` timezone helpers (`frontend/src/lib/calendarUtils.ts`), functional Prev/Next/Today navigation, leap-year support, database-backed date counts and status breakdowns, and loading/error/empty states.
+- **AUD-005 (Server-Backed Provider Working Hours)**: **Implemented (Migration 041 pending DB apply)** — Added `database/migrations/041_provider_schedules.sql` (synced to `migrations/041_provider_schedules.sql`), `frontend/src/lib/providerSchedule.ts`, updated `GET`/`PUT` `/api/provider/availability`, enforced schedule + availability checks inside `/api/bookings` transaction, removed `localStorage` schedule persistence from `useProviderStore.ts`, and updated `frontend/src/app/provider/availability/page.tsx` with weekly hours, breaks, unavailable dates, special date hours, and non-blocking conflict warnings. Existing providers with `weekly_schedule IS NULL` remain bookable by default.
+- **AUD-007 (Account Deletion Completeness)**: **Resolved** — Added `purgeFeedbackAndSupportForUser` in `frontend/src/lib/accountDeletion.ts` to delete `app_feedback` and `support_requests` scoped strictly to `user_id = $1` (using `SAVEPOINT`s) across `customer`, `service_provider`, and `job_provider` deletion paths.
+- **AUD-008 (Profile Updates, Incomplete Actions & Demo Data)**: **Resolved** — Updated `useAuthStore.ts` `updateProfile` to await `/api/auth/sync` and only update client state on `res.ok`; added name validation in `/api/auth/sync`; added loading/disabled/error/confirmed-success states to `account/page.tsx` and `provider/profile/page.tsx`; removed fake `initialConversations` from `useProviderStore.ts`; removed invented helpline/email and wired employer support buttons in `HelpPanel.tsx` to `/jobprovider/messages`, `/support`, and `/help`.

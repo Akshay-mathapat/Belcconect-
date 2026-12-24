@@ -151,6 +151,8 @@ export default function AccountPage() {
   const [name, setName] = useState(currentUser?.name || "");
   const [phone, setPhone] = useState(currentUser?.phone || "");
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   // Address Modal State
   const [showAddressModal, setShowAddressModal] = useState(false);
@@ -271,11 +273,24 @@ export default function AccountPage() {
   };
 
   // Handle Save Profile
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile({ name, phone });
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
+    if (isSavingProfile) return;
+    setIsSavingProfile(true);
+    setProfileError(null);
+    setSaveSuccess(false);
+
+    try {
+      const result = await updateProfile({ name, phone });
+      if (!result.ok) {
+        setProfileError(result.error || "Failed to save profile changes.");
+        return;
+      }
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   // Handle Cancel Booking Modal Open
@@ -952,6 +967,17 @@ export default function AccountPage() {
                     <p className="text-sm text-muted-foreground">{t("account.updateDetails")}</p>
                   </div>
 
+                  {profileError && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-bold flex items-center gap-2"
+                    >
+                      <AlertCircle className="w-5 h-5 shrink-0" />
+                      <span>{profileError}</span>
+                    </motion.div>
+                  )}
+
                   {saveSuccess && (
                     <motion.div
                       initial={{ opacity: 0, y: -10 }}
@@ -1019,9 +1045,10 @@ export default function AccountPage() {
                       <div className="pt-2">
                         <button
                           type="submit"
-                          className="px-6 py-3 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 shadow-md shadow-blue-600/25 transition-all cursor-pointer"
+                          disabled={isSavingProfile}
+                          className="px-6 py-3 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-60 shadow-md shadow-blue-600/25 transition-all cursor-pointer"
                         >
-                          {t("account.saveProfileChanges")}
+                          {isSavingProfile ? "Saving..." : t("account.saveProfileChanges")}
                         </button>
                       </div>
                     </form>

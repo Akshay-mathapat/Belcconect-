@@ -48,3 +48,13 @@
 - **Correction**: Added `DATABASE_CA_CERT` support (`rejectUnauthorized: true` when CA is configured, Render-compatible fallback when unset), added `checkRateLimit(request, 10, 15 * 60 * 1000)` to `POST /api/feedback`, and sanitized `500` error responses.
 - **Verification**: `tests/unit/phase1-audit-fixes.test.js`, `tests/unit/db-guard.test.js` (`4/4`), `node -c backend/src/server.js`, `tsc --noEmit`.
 - **Status**: Resolved.
+
+
+---
+
+## Phase 2 Bug Fixes (`AUD-004`, `AUD-005`, `AUD-007`, `AUD-008`)
+
+1. **`AUD-004` (`frontend/src/lib/calendarUtils.ts`, `frontend/src/app/provider/calendar/page.tsx`)**: Replaced static calendar dates with `Asia/Kolkata` date math, leap-year handling, Prev/Next/Today navigation, and real booking counts/filters.
+2. **`AUD-005` (`041_provider_schedules.sql`, `frontend/src/lib/providerSchedule.ts`, `/api/provider/availability`, `/api/bookings`, `useProviderStore.ts`, `provider/availability/page.tsx`)**: Persisted weekly hours, breaks, unavailable dates, and special date hours in PostgreSQL; enforced schedule validation during transactional booking creation while keeping `NULL`-schedule providers bookable.
+3. **`AUD-007` (`frontend/src/lib/accountDeletion.ts`)**: Added `purgeFeedbackAndSupportForUser(client, userId)` using `SAVEPOINT`s across `customer`, `service_provider`, and `job_provider` deletion paths.
+4. **`AUD-008` (`/api/auth/sync`, `useAuthStore.ts`, `account/page.tsx`, `provider/profile/page.tsx`, `useProviderStore.ts`, `HelpPanel.tsx`)**: Made profile saves await server confirmation before showing success or mutating store state; removed demo `initialConversations` and invented employer support contacts; wired employer support actions to `/jobprovider/messages`, `/support`, and `/help`.

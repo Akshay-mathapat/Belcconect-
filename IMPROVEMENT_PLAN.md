@@ -52,3 +52,15 @@
 ## Phase 5 & Phase 6 — Comprehensive Automated Testing, Usability Plan & Final Reports
 1. Expand unit, integration, and Playwright tests (Chromium, Firefox, WebKit, Android/iPhone viewports), accessibility (Lighthouse/axe), and isolated local load tests (k6).
 2. Create `USER_EXPERIENCE_TEST_PLAN.md`, `USER_ACCEPTANCE_TEST_PLAN.md` (25-participant protocol), `BUG_FIX_REPORT.md`, `SECURITY_TEST_REPORT.md`, `PERFORMANCE_TEST_REPORT.md`, `TEST_REPORT.md`, and `TASKS.md`.
+
+
+---
+
+## Phase 2 Execution Status
+
+| Issue | Status | Notes |
+| --- | --- | --- |
+| `AUD-004` | Completed | Dynamic IST calendar in `frontend/src/app/provider/calendar/page.tsx` + `calendarUtils.ts` |
+| `AUD-005` | Completed (DB migration pending apply) | Migration `041_provider_schedules.sql` + API/UI/booking validation; run migration 041 on local `TEST_DATABASE_URL` and production when approved |
+| `AUD-007` | Completed | `purgeFeedbackAndSupportForUser` wired for all 3 roles in `accountDeletion.ts` |
+| `AUD-008` | Completed | Confirmed profile saves, employer support links wired, fake chat/contacts removed |

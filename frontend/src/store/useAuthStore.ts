@@ -93,7 +93,7 @@ interface AuthState {
     name?: string;
     phone?: string;
     avatar?: string;
-  }) => void;
+  }) => Promise<{ ok: boolean; error?: string }>;
 
   addAddress: (data: {
     type: string;
@@ -329,40 +329,60 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      updateProfile: ({ name, phone, avatar }) => {
+      updateProfile: async ({ name, phone, avatar }) => {
         const current = get().currentUser;
-        if (!current) return;
+        if (!current) {
+          return { ok: false, error: "Not authenticated" };
+        }
 
-        const updatedUser: AuthUser = {
-          ...current,
-          name: name !== undefined ? name : current.name,
-          phone: phone !== undefined ? phone : current.phone,
-          avatar: avatar !== undefined ? avatar : current.avatar
-        };
-
-        // Sync profile changes to PostgreSQL
         const headers: Record<string, string> = { "Content-Type": "application/json" };
         if (current.token) {
           headers["Authorization"] = `Bearer ${current.token}`;
         }
 
-        fetch("/api/auth/sync", {
-          method: "POST",
-          headers,
-          credentials: "include",
-          body: JSON.stringify({
-            name: name !== undefined ? name : current.name,
-            phone: phone !== undefined ? phone : current.phone,
-            avatar: avatar !== undefined ? avatar : current.avatar
-          })
-        }).catch((err) => console.error("Profile sync failed:", err));
+        try {
+          const res = await fetch("/api/auth/sync", {
+            method: "POST",
+            headers,
+            credentials: "include",
+            body: JSON.stringify({
+              name: name !== undefined ? name : current.name,
+              phone: phone !== undefined ? phone : current.phone,
+              avatar: avatar !== undefined ? avatar : current.avatar
+            })
+          });
 
-        set((state) => ({
-          currentUser: updatedUser,
-          usersList: state.usersList.map((u) =>
-            u.id === current.id ? updatedUser : u
-          )
-        }));
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            return {
+              ok: false,
+              error: data.error || "Failed to save profile changes."
+            };
+          }
+
+          const serverUser = data.user || {};
+          const updatedUser: AuthUser = {
+            ...current,
+            name: serverUser.name ?? (name !== undefined ? name : current.name),
+            phone: serverUser.phone !== undefined ? serverUser.phone : (phone !== undefined ? phone : current.phone),
+            avatar: serverUser.avatar !== undefined ? serverUser.avatar : (avatar !== undefined ? avatar : current.avatar)
+          };
+
+          set((state) => ({
+            currentUser: updatedUser,
+            usersList: state.usersList.map((u) =>
+              u.id === current.id ? updatedUser : u
+            )
+          }));
+
+          return { ok: true };
+        } catch (err) {
+          console.error("Profile sync failed:", err);
+          return {
+            ok: false,
+            error: "Network error while saving profile. Please try again."
+          };
+        }
       },
 
       addAddress: async (addressData) => {

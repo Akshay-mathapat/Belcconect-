@@ -26,3 +26,12 @@
 ## Pending Items
 - **Production SSL Certificate Validation (`DATABASE_CA_CERT`)**: Code support (`rejectUnauthorized: true` when `DATABASE_CA_CERT` is set) is verified in unit tests; production Render/Vercel env still falls back to `rejectUnauthorized: false` until `DATABASE_CA_CERT` is configured.
 - **Physical Android / iPhone Device Testing**: Pending real-device testing.
+
+
+---
+
+## Phase 2 Security & Privacy Notes
+
+- **`AUD-005` Schedule Authorization**: `GET` and `PUT /api/provider/availability` enforce authenticated provider ownership; booking slot validation runs inside the `pg_advisory_xact_lock` transaction in `/api/bookings`.
+- **`AUD-007` Deletion Isolation**: `purgeFeedbackAndSupportForUser` restricts deletions to `WHERE user_id = $1` inside the atomic account deletion transaction.
+- **`AUD-008` Input & State Integrity**: `/api/auth/sync` validates `name` length (`>= 2` chars) and phone format; `useAuthStore.updateProfile` no longer mutates local state optimistically when the server rejects an update.
