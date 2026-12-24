@@ -467,6 +467,7 @@ export default function JobsPage() {
               <Search className="h-5 w-5 text-muted-foreground shrink-0" />
               <input
                 type="text"
+                aria-label="Search jobs by title, skills, or company"
                 placeholder="Search job title, skills, or company (auto-searches)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -477,6 +478,7 @@ export default function JobsPage() {
             <div className="sm:w-48 flex items-center gap-2 px-3 py-2 bg-white dark:bg-card rounded-xl text-foreground">
               <MapPin className="h-4 w-4 text-blue-600 shrink-0" />
               <select
+                aria-label="Filter jobs by location"
                 value={selectedLocation}
                 onChange={(e) => setSelectedLocation(e.target.value)}
                 className="w-full bg-transparent text-xs font-medium focus:outline-none cursor-pointer"

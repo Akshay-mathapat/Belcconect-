@@ -132,12 +132,10 @@ export const useProviderStore = create<ProviderStoreState>()(
         const profile = get().profile;
         const isVerified = profile.isVerified || profile.verificationStatus === "verified";
         if (!isVerified) {
-          if (typeof window !== "undefined") {
-            const msg = profile.verificationStatus === "rejected"
-              ? `Account Rejected: ${profile.rejectionReason || "Please update your profile and contact admin."}`
-              : "Pending Admin Approval: Your provider profile is awaiting admin verification before you can go online.";
-            window.alert(msg);
-          }
+          const msg = profile.verificationStatus === "rejected"
+            ? `Account Rejected: ${profile.rejectionReason || "Please update your profile and contact admin."}`
+            : "Pending Admin Approval: Your provider profile is awaiting admin verification before you can go online.";
+          console.warn("[Provider Availability]", msg);
           return;
         }
         const nextState = !get().isOnline;

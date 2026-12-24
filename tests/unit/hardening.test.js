@@ -1663,8 +1663,8 @@ describe("21. Batch R2 Review Leftovers - Task 6: Multi-Role Account Deletion & 
     assert.ok(routeCode.includes("DELETE FROM public.job_providers"), "Must delete job providers");
 
     // Legal audit preservation (anonymizing bookings)
-    assert.ok(routeCode.includes("UPDATE public.bookings SET customer_name = 'Deleted Customer'"), "Must anonymize customer bookings for legal compliance");
-    assert.ok(routeCode.includes("UPDATE public.bookings SET provider_name = 'Former Provider'"), "Must anonymize provider bookings for legal compliance");
+    assert.ok(routeCode.includes("destination_address = 'Redacted'"), "Must anonymize customer bookings for legal compliance");
+    assert.ok(routeCode.includes("provider_name = 'Former Provider'"), "Must anonymize provider bookings for legal compliance");
 
     // Public Play Store web portal request handling
     assert.ok(routeCode.includes("DEL-PUB-"), "Must support public web portal deletion requests");

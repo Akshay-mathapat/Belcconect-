@@ -438,7 +438,7 @@ export default function AdminPage() {
   // LOGIN SCREEN
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
+      <main className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
         <div className="w-full max-w-md bg-white rounded-xl shadow-md border border-slate-200 p-6 sm:p-8">
           <div className="flex items-center space-x-3 mb-6">
             <div className="w-10 h-10 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold">
@@ -506,7 +506,7 @@ export default function AdminPage() {
             Confidential back-office administration. Unauthorized access attempts are monitored and rate-limited.
           </p>
         </div>
-      </div>
+      </main>
     );
   }
 

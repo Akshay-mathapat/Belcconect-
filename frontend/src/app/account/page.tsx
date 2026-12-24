@@ -493,9 +493,10 @@ export default function AccountPage() {
 
   if ((!isHydrated || !sessionChecked || isCheckingSession) && !currentUser) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-4 border-blue-600 border-t-transparent animate-spin" />
-      </div>
+      <main className="min-h-screen bg-background flex items-center justify-center">
+        <h1 className="sr-only">BelConnect Account</h1>
+        <div className="w-8 h-8 rounded-full border-4 border-blue-600 border-t-transparent animate-spin" role="status" aria-label="Loading account" />
+      </main>
     );
   }
 
