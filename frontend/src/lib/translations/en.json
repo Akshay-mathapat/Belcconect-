@@ -163,7 +163,8 @@
     "call": "Call",
     "at": "at",
     "details": "Details",
-    "message": "Message"
+    "message": "Message",
+    "back": "Back"
   },
   "booking": {
     "serviceDetails": "Service Details",

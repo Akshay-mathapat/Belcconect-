@@ -163,7 +163,8 @@
     "call": "कॉल",
     "at": "पर",
     "details": "विवरण",
-    "message": "संदेश"
+    "message": "संदेश",
+    "back": "पीछे"
   },
   "booking": {
     "serviceDetails": "सेवा विवरण",

@@ -124,3 +124,40 @@ export function formatFeedbackCsv(rows: Record<string, unknown>[]): string {
   }
   return lines.join("\r\n");
 }
+
+export function formatUsabilityCsv(rows: Record<string, unknown>[]): string {
+  const headers = [
+    "ID",
+    "Submitted At",
+    "Tester ID",
+    "Tester Role",
+    "Assigned Task",
+    "Completed",
+    "Time Taken (s)",
+    "Assistance Required",
+    "Satisfaction Rating",
+    "Difficulties",
+    "Suggestions",
+  ];
+  const lines = [headers.map(sanitizeCsvCell).join(",")];
+  for (const r of rows) {
+    lines.push(
+      [
+        r.id,
+        r.created_at,
+        r.tester_id,
+        r.tester_role,
+        r.assigned_task,
+        r.completed ? "Yes" : "No",
+        r.time_taken_seconds,
+        r.assistance_required ? "Yes" : "No",
+        r.satisfaction_rating,
+        r.difficulties,
+        r.suggestions,
+      ]
+        .map(sanitizeCsvCell)
+        .join(",")
+    );
+  }
+  return lines.join("\r\n");
+}

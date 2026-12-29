@@ -5,11 +5,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Pool } = require("../frontend/node_modules/pg");
 const argon2 = require("../frontend/node_modules/argon2");
+const { validateTestDatabaseUrl } = require("../tests/integration/db-guard");
 
 function assertSafeUsabilityDatabase(connectionString) {
   if (!connectionString || !connectionString.trim()) {
     throw new Error(
-      "USABILITY_DATABASE_URL or TEST_DATABASE_URL must be set to a local non-production PostgreSQL database (e.g. belconnect_usability)."
+      "TEST_DATABASE_URL (or USABILITY_DATABASE_URL) must be set to a local isolated PostgreSQL database (recommended: belconnect_usability_test)."
     );
   }
 
@@ -29,24 +30,20 @@ function assertSafeUsabilityDatabase(connectionString) {
     );
   }
 
-  if (process.env.DATABASE_URL) {
-    try {
-      const prodParsed = new URL(process.env.DATABASE_URL);
-      const prodDb = (prodParsed.pathname || "").replace(/^\//, "").toLowerCase();
-      if (prodParsed.hostname === parsed.hostname && prodDb === dbName) {
-        throw new Error("SAFETY BLOCK: Target database matches DATABASE_URL.");
-      }
-    } catch (err) {
-      if (err && String(err.message).startsWith("SAFETY BLOCK")) {
-        throw err;
-      }
+  // Enforce the canonical integration database safety guard (requires 'test' or 'staging' in DB name and blocks DATABASE_URL collisions)
+  const prevTestUrl = process.env.TEST_DATABASE_URL;
+  process.env.TEST_DATABASE_URL = connectionString;
+  try {
+    const guard = validateTestDatabaseUrl();
+    if (!guard.shouldRun) {
+      throw new Error(guard.reason || "Database safety guard rejected connection string.");
     }
-  }
-
-  if (!dbName.includes("usability") && !dbName.includes("test") && !dbName.includes("staging")) {
-    throw new Error(
-      `SAFETY BLOCK: Database name "${dbName}" must include "usability", "test", or "staging" (recommended: belconnect_usability).`
-    );
+  } finally {
+    if (prevTestUrl === undefined) {
+      delete process.env.TEST_DATABASE_URL;
+    } else {
+      process.env.TEST_DATABASE_URL = prevTestUrl;
+    }
   }
 
   return { host, dbName };
@@ -197,13 +194,13 @@ async function main() {
            verification_status, is_verified, is_available, account_status,
            weekly_schedule, unavailable_dates, special_hours, schedule_updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, 'approved', true, true, 'active', $6::jsonb, $7::text[], '{}'::jsonb, NOW())
+         VALUES ($1, $2, $3, $4, $5, 'verified', true, true, 'active', $6::jsonb, $7::text[], '{}'::jsonb, NOW())
          ON CONFLICT (id) DO UPDATE SET
            email = EXCLUDED.email,
            name = EXCLUDED.name,
            phone = EXCLUDED.phone,
            password_hash = EXCLUDED.password_hash,
-           verification_status = 'approved',
+           verification_status = 'verified',
            is_verified = true,
            is_available = true,
            account_status = 'active',
@@ -215,34 +212,34 @@ async function main() {
       );
     }
 
-    // 3. Services
+    // 3. Services (canonical category IDs from frontend/src/constants/site.ts)
     const services = [
       {
         id: "pilot-svc-1",
         provider_id: "pilot-prov-1",
         name: "Home Electrical Wiring & MCB Repair",
-        category: "Electrician",
+        category: "electrical",
         description: "Switchboard repair, MCB replacement, ceiling fan and inverter installation across Belagavi.",
       },
       {
         id: "pilot-svc-2",
         provider_id: "pilot-prov-1",
         name: "Split AC General Servicing",
-        category: "AC Repair",
+        category: "ac-repair",
         description: "Filter cleaning, cooling check, and drain line maintenance for split and window AC units.",
       },
       {
         id: "pilot-svc-3",
         provider_id: "pilot-prov-2",
         name: "Tap, Pipe & Bathroom Leakage Repair",
-        category: "Plumber",
+        category: "plumbing",
         description: "Leak detection, tap replacement, sink drainage clearing, and overhead tank fitting.",
       },
       {
         id: "pilot-svc-4",
         provider_id: "pilot-prov-2",
         name: "Emergency Electrical Socket & Fuse Fix",
-        category: "Electrician",
+        category: "electrical",
         description: "Quick troubleshooting for tripping circuits, short circuits, and power sockets.",
       },
     ];
@@ -269,6 +266,7 @@ async function main() {
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Requested')
        ON CONFLICT (id) DO UPDATE SET
+         category = EXCLUDED.category,
          date = EXCLUDED.date,
          time = EXCLUDED.time,
          status = 'Requested',
@@ -279,7 +277,7 @@ async function main() {
         "pilot-prov-1",
         "Mahesh Joshi (Pilot Electrician)",
         "Home Electrical Wiring & MCB Repair",
-        "Electrician",
+        "electrical",
         bookingDate,
         "10:00",
         "Synthetic usability pilot booking: living room MCB trips when geyser is switched on.",

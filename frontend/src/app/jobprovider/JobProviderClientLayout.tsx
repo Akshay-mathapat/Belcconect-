@@ -367,6 +367,15 @@ export default function JobProviderLayout({ children }: { children: React.ReactN
                         <span>{t("common.jobProviderWorkspace")}</span>
                       </button>
 
+                      <Link
+                        href="/feedback"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex w-full items-center gap-2 px-3 py-2 rounded-xl text-foreground hover:bg-muted font-medium transition-colors text-left"
+                      >
+                        <MessageSquare className="h-4 w-4 text-blue-600" />
+                        <span>Send Feedback</span>
+                      </Link>
+
                       <button
                         type="button"
                         onClick={async () => {

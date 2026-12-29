@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from "react";
 
 import { AnimatePresence, motion } from "framer-motion";
 
-import { Menu, X, Search, Sun, Moon, Monitor, ArrowRight, Globe, User, LogOut, LayoutDashboard, Settings, Video, Calendar, HelpCircle, Briefcase } from "lucide-react";
+import { Menu, X, Search, Sun, Moon, Monitor, ArrowRight, Globe, User, LogOut, LayoutDashboard, Settings, Video, Calendar, HelpCircle, Briefcase, MessageSquare } from "lucide-react";
 
 import { useTheme } from "@/components/providers/ThemeProvider";
 
@@ -1040,6 +1040,15 @@ export default function Navigation() {
 
                       </Link>
 
+                      <Link
+                        href="/feedback"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-foreground hover:bg-muted font-medium transition-colors"
+                      >
+                        <MessageSquare className="h-4 w-4 text-blue-600" />
+                        <span>Send Feedback</span>
+                      </Link>
+
 
 
                       <button
@@ -1610,6 +1619,15 @@ export default function Navigation() {
 
                       <span>Help & Support</span>
 
+                    </Link>
+
+                    <Link
+                      href="/feedback"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex items-center justify-center gap-2 w-full rounded-xl border border-border bg-card py-3 text-center text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+                    >
+                      <MessageSquare className="h-4 w-4 text-blue-600" />
+                      <span>Send Feedback</span>
                     </Link>
 
 

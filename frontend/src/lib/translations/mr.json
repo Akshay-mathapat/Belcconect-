@@ -163,7 +163,8 @@
     "call": "कॉल करा",
     "at": "वाजता",
     "details": "तपशील",
-    "message": "संदेश"
+    "message": "संदेश",
+    "back": "मागे"
   },
   "booking": {
     "serviceDetails": "सेवा तपशील",

@@ -171,6 +171,18 @@ export function AdminFeedbackPanel() {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportUsabilityCsv = async () => {
+    const res = await authFetch("/api/admin/feedback/usability?export=csv");
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `belconnect-usability-sessions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const openEditModal = (item: FeedbackItem) => {
     setEditingItem(item);
     setEditStatus(item.status || "new");
@@ -485,13 +497,20 @@ export function AdminFeedbackPanel() {
         </>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Voluntary Usability Testing Sessions</h3>
               <p className="text-xs text-slate-500">
                 Collected from invited testers ({usabilitySummary?.totalSessions ?? 0} sessions, {usabilitySummary?.completionRatePct ?? 0}% completed)
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => void handleExportUsabilityCsv()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Usability CSV
+            </button>
           </div>
           {usabilityItems.length === 0 ? (
             <p className="text-xs text-slate-400 py-6 text-center">No usability testing sessions recorded yet.</p>
@@ -504,8 +523,10 @@ export function AdminFeedbackPanel() {
                     <th className="px-3 py-2">Role</th>
                     <th className="px-3 py-2">Result</th>
                     <th className="px-3 py-2">Time</th>
+                    <th className="px-3 py-2">Assistance Required</th>
                     <th className="px-3 py-2">Satisfaction</th>
-                    <th className="px-3 py-2">Difficulties / Suggestions</th>
+                    <th className="px-3 py-2">Difficulties</th>
+                    <th className="px-3 py-2">Suggestions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -515,8 +536,16 @@ export function AdminFeedbackPanel() {
                       <td className="px-3 py-2 text-slate-600">{u.tester_role}</td>
                       <td className="px-3 py-2">{u.completed ? "Completed" : "Failed"}</td>
                       <td className="px-3 py-2">{u.time_taken_seconds !== null ? `${u.time_taken_seconds}s` : "—"}</td>
+                      <td className="px-3 py-2">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          u.assistance_required ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"
+                        }`}>
+                          {u.assistance_required ? "Yes" : "No"}
+                        </span>
+                      </td>
                       <td className="px-3 py-2">{u.satisfaction_rating ? `${u.satisfaction_rating}/5` : "—"}</td>
-                      <td className="px-3 py-2 text-slate-600">{u.difficulties || u.suggestions || "—"}</td>
+                      <td className="px-3 py-2 text-slate-600 max-w-xs">{u.difficulties || "—"}</td>
+                      <td className="px-3 py-2 text-slate-600 max-w-xs">{u.suggestions || "—"}</td>
                     </tr>
                   ))}
                 </tbody>

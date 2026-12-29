@@ -43,6 +43,7 @@ export default function Footer() {
       title: t("footer.support") !== "footer.support" ? t("footer.support") : "Support",
       links: [
         { label: t("footer.helpCenter") !== "footer.helpCenter" ? t("footer.helpCenter") : "Help Center", href: "/help" },
+        { label: "Send Feedback", href: "/feedback" },
         { label: t("footer.privacy") !== "footer.privacy" ? t("footer.privacy") : "Privacy Policy", href: "/privacy" },
         { label: t("footer.terms") !== "footer.terms" ? t("footer.terms") : "Terms of Service", href: "/terms" },
         { label: t("footer.cancellation") !== "footer.cancellation" ? t("footer.cancellation") : "Cancellation Policy", href: "/cancellation" },

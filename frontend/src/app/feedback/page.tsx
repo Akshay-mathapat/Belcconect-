@@ -102,8 +102,12 @@ function StarRow({
 }
 
 export default function FeedbackPage() {
-  const { currentUser } = useAuthStore();
+  const { currentUser, isCheckingSession, sessionChecked, checkSession } = useAuthStore();
   const { t } = useTranslation();
+
+  useEffect(() => {
+    checkSession().catch(() => {});
+  }, [checkSession]);
 
   const [tab, setTab] = useState<"submit" | "history" | "usability">("submit");
   const [roleContext, setRoleContext] = useState<"customer" | "provider" | "job_seeker" | "employer">("customer");
@@ -266,7 +270,7 @@ export default function FeedbackPage() {
             href="/"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
           >
-            <ArrowLeft className="h-4 w-4" /> {t("common.back") || "Back"}
+            <ArrowLeft className="h-4 w-4" /> {t("common.back") !== "common.back" ? t("common.back") : "Back"}
           </Link>
         </div>
 
@@ -318,7 +322,12 @@ export default function FeedbackPage() {
           </button>
         </div>
 
-        {!isAuthenticated && (
+        {!isAuthenticated && (isCheckingSession || !sessionChecked) ? (
+          <div className="rounded-2xl border border-border bg-card p-4 flex items-center gap-2.5 text-xs text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+            <span>Checking your session...</span>
+          </div>
+        ) : !isAuthenticated ? (
           <div className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs font-medium text-foreground">
               Sign in to submit feedback and track administrator responses.
@@ -330,7 +339,7 @@ export default function FeedbackPage() {
               <LogIn className="h-3.5 w-3.5" /> Sign In
             </Link>
           </div>
-        )}
+        ) : null}
 
         {errorMessage && (
           <div role="alert" className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-bold flex items-center gap-2">

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
+import { formatUsabilityCsv } from "@/lib/feedback";
 
 export async function GET(request: Request) {
   try {
@@ -12,6 +13,9 @@ export async function GET(request: Request) {
       );
     }
 
+    const url = new URL(request.url);
+    const exportType = (url.searchParams.get("export") || "").trim().toLowerCase();
+
     const res = await query(
       `SELECT id, tester_id, tester_role, assigned_task, completed, time_taken_seconds,
               assistance_required, difficulties, satisfaction_rating, suggestions, created_at
@@ -21,6 +25,19 @@ export async function GET(request: Request) {
     );
 
     const rows = res.rows;
+
+    if (exportType === "csv") {
+      const csv = formatUsabilityCsv(rows);
+      return new NextResponse(csv, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="belconnect-usability-sessions-${new Date().toISOString().slice(0, 10)}.csv"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     const total = rows.length;
     const completedCount = rows.filter((r: { completed: boolean }) => r.completed).length;
 
