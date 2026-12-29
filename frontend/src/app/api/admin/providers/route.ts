@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         sp.verified_at, 
         sp.verified_by,
         COALESCE(
-          (SELECT string_agg(DISTINCT COALESCE(NULLIF(s.category, ''), s.title), ', ')
+          (SELECT string_agg(DISTINCT COALESCE(NULLIF(s.category, ''), s.name), ', ')
            FROM services s WHERE s.provider_id = sp.id),
           ''
         ) AS service_names,

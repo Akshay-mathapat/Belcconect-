@@ -93,6 +93,7 @@ export const metadata: Metadata = {
 
 import { AppTour } from "@/components/onboarding/AppTour";
 import { OnboardingProvider } from "@/components/onboarding/OnboardingContext";
+import PWAPermissionSetup from "@/components/settings/PWAPermissionSetup";
 
 export default function RootLayout({
   children,
@@ -112,6 +113,7 @@ export default function RootLayout({
               <CallProvider>
                 <Navigation />
                 <AppTour />
+                <PWAPermissionSetup mode="first-launch" />
                 {children}
               </CallProvider>
             </OnboardingProvider>

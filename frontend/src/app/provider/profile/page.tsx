@@ -26,6 +26,7 @@ import { useRouter } from "next/navigation";
 import { useProviderStore } from "@/store/useProviderStore";
 import PermissionSetupChecklist from "@/components/settings/PermissionSetupChecklist";
 import WebPushSettingsCard from "@/components/settings/WebPushSettingsCard";
+import PWAPermissionSetup from "@/components/settings/PWAPermissionSetup";
 import { useAuthStore, getStoredAuthToken } from "@/store/useAuthStore";
 import { useTranslation } from "@/lib/i18n";
 import { authFetch } from "@/lib/authFetch";
@@ -569,6 +570,7 @@ export default function ProviderProfilePage() {
 
 
             <WebPushSettingsCard />
+            <PWAPermissionSetup mode="settings" />
             <PermissionSetupChecklist role="provider" />
 
             {/* Account Session: Sign Out */}
