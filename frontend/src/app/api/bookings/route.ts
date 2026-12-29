@@ -530,15 +530,22 @@ export async function POST(request: Request) {
 
       // Re-verify provider availability and working schedule inside transaction
       let scheduleCheckRow: any = null;
+      await client.query("SAVEPOINT booking_sched_col_check");
       try {
         const schedRes = await client.query(
           `SELECT is_available, weekly_schedule, unavailable_dates, special_hours
            FROM service_providers WHERE id = $1 LIMIT 1`,
           [validProviderId]
         );
+        await client.query("RELEASE SAVEPOINT booking_sched_col_check");
         scheduleCheckRow = schedRes.rows[0];
       } catch (schedErr: any) {
         if (schedErr?.code === "42703") {
+          await client.query("ROLLBACK TO SAVEPOINT booking_sched_col_check");
+          await client.query("RELEASE SAVEPOINT booking_sched_col_check");
+          console.warn(
+            "[BOOKINGS_SCHEMA_WARN] Provider schedule columns missing (apply migration 041_provider_schedules.sql); falling back to is_available."
+          );
           const fallbackRes = await client.query(
             "SELECT is_available FROM service_providers WHERE id = $1 LIMIT 1",
             [validProviderId]
@@ -669,6 +676,16 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: "This time slot has already been booked. Please select a different timing." },
           { status: 409 }
+        );
+      }
+      if (txErr?.code === "42703" || txErr?.code === "42P01") {
+        console.error(
+          "[BOOKINGS_SCHEMA_ERROR] Mandatory booking schema columns or tables are missing (apply migration 040_booking_concurrency_and_idempotency.sql):",
+          txErr?.message || txErr
+        );
+        return NextResponse.json(
+          { error: "Booking service is temporarily unavailable while a system update is being completed. Please try again shortly." },
+          { status: 503 }
         );
       }
       throw txErr;

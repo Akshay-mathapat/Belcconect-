@@ -938,7 +938,7 @@ function BookingFlow() {
                 onClick={() => setShowPhonePromptModal(false)}
                 className="px-3 py-2 text-xs text-muted-foreground hover:bg-muted rounded-xl transition-colors"
               >
-                {t("common.cancel") || "Cancel"}
+                {t("common.cancel") !== "common.cancel" ? t("common.cancel") : "Cancel"}
               </button>
               <button
                 type="button"

@@ -164,7 +164,8 @@
     "at": "पर",
     "details": "विवरण",
     "message": "संदेश",
-    "back": "पीछे"
+    "back": "पीछे",
+    "cancel": "रद्द करें"
   },
   "booking": {
     "serviceDetails": "सेवा विवरण",
