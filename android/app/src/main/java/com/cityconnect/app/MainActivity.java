@@ -152,6 +152,9 @@ public class MainActivity extends BridgeActivity {
         handleCallIntent(getIntent());
     }
 
+    private boolean batteryPromptedThisLaunch = false;
+    private boolean backgroundLocationPromptedThisLaunch = false;
+
     private void ensureBackgroundCallReadiness() {
         try {
             SharedPreferences setupPrefs = getSharedPreferences("belconnect_call_setup_prefs", Context.MODE_PRIVATE);
@@ -159,13 +162,13 @@ public class MainActivity extends BridgeActivity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
                 if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())
-                        && !setupPrefs.getBoolean("battery_prompted", false)) {
-                    setupPrefs.edit().putBoolean("battery_prompted", true).apply();
+                        && !batteryPromptedThisLaunch) {
+                    batteryPromptedThisLaunch = true;
                     runOnUiThread(() -> {
                         if (isFinishing()) return;
                         new androidx.appcompat.app.AlertDialog.Builder(this)
-                            .setTitle("Allow Background Calls")
-                            .setMessage("To receive incoming calls even when BelConnect is closed, please allow BelConnect to run without battery restrictions.")
+                            .setTitle("Allow Unrestricted Battery")
+                            .setMessage("To receive incoming calls and live tracking even when BelConnect is closed, please tap Allow on the next screen to remove battery restrictions.")
                             .setPositiveButton("Allow", (d, w) -> {
                                 try {
                                     Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
@@ -173,7 +176,7 @@ public class MainActivity extends BridgeActivity {
                                     startActivity(intent);
                                 } catch (Exception ignored) {}
                             })
-                            .setNegativeButton("Not Now", null)
+                            .setNegativeButton("Not Now", (d, w) -> promptBackgroundLocationIfNeeded())
                             .show();
                     });
                     return;
@@ -200,11 +203,45 @@ public class MainActivity extends BridgeActivity {
                             .setNegativeButton("Not Now", null)
                             .show();
                     });
+                    return;
                 }
             }
+
+            promptBackgroundLocationIfNeeded();
         } catch (Exception e) {
             Log.w("MainActivity", "ensureBackgroundCallReadiness error: " + e.getMessage());
         }
+    }
+
+    private void promptBackgroundLocationIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || backgroundLocationPromptedThisLaunch) {
+            return;
+        }
+        boolean hasForegroundLocation =
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!hasForegroundLocation) {
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        backgroundLocationPromptedThisLaunch = true;
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Allow Background Location")
+                .setMessage("For live job tracking when your screen is off, please open Permissions → Location and choose 'Allow all the time'.")
+                .setPositiveButton("Open Settings", (d, w) -> {
+                    try {
+                        Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        intent.setData(android.net.Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    } catch (Exception ignored) {}
+                })
+                .setNegativeButton("Not Now", null)
+                .show();
+        });
     }
 
     private void requestRequiredLaunchPermissions() {
@@ -254,24 +291,65 @@ public class MainActivity extends BridgeActivity {
                 grantResults
         );
 
-        if (requestCode == 1 || requestCode == 100) {
-            for (int i = 0; i < permissions.length; i++) {
-                boolean granted = i < grantResults.length
-                        && grantResults[i] == PackageManager.PERMISSION_GRANTED;
-                if (Manifest.permission.RECORD_AUDIO.equals(permissions[i])) {
-                    Log.i(
-                            "MainActivity",
-                            "[CALL_TRACE] RECORD_AUDIO onRequestPermissionsResult received: granted="
-                                    + granted
+        boolean locationGrantedNow = false;
+        for (int i = 0; i < permissions.length; i++) {
+            boolean granted = i < grantResults.length
+                    && grantResults[i] == PackageManager.PERMISSION_GRANTED;
+            if (granted && (Manifest.permission.ACCESS_FINE_LOCATION.equals(permissions[i])
+                    || Manifest.permission.ACCESS_COARSE_LOCATION.equals(permissions[i]))) {
+                locationGrantedNow = true;
+            }
+            if ((requestCode == 1 || requestCode == 100)
+                    && Manifest.permission.RECORD_AUDIO.equals(permissions[i])) {
+                Log.i(
+                        "MainActivity",
+                        "[CALL_TRACE] RECORD_AUDIO onRequestPermissionsResult received: granted="
+                                + granted
+                );
+                if (granted) {
+                    BelConnectCallPlugin.notifyPermissionGranted(
+                            this,
+                            "microphone"
                     );
-                    if (granted) {
-                        BelConnectCallPlugin.notifyPermissionGranted(
-                                this,
-                                "microphone"
-                        );
-                    }
                 }
             }
+        }
+        if (locationGrantedNow) {
+            promptEnableDeviceLocationIfNeeded(this);
+            promptBackgroundLocationIfNeeded();
+        }
+    }
+
+    /**
+     * Prompts the user with Google Play Services' 1-tap "Turn on device location" dialog
+     * whenever location permission has been granted while the phone's GPS/Location is OFF.
+     */
+    public static void promptEnableDeviceLocationIfNeeded(android.app.Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        try {
+            com.google.android.gms.location.LocationRequest lr =
+                    new com.google.android.gms.location.LocationRequest.Builder(
+                            com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY,
+                            5000L
+                    ).build();
+            com.google.android.gms.location.LocationSettingsRequest settingsRequest =
+                    new com.google.android.gms.location.LocationSettingsRequest.Builder()
+                            .addLocationRequest(lr)
+                            .setAlwaysShow(true)
+                            .build();
+            com.google.android.gms.location.SettingsClient client =
+                    com.google.android.gms.location.LocationServices.getSettingsClient(activity);
+            client.checkLocationSettings(settingsRequest)
+                    .addOnFailureListener(activity, e -> {
+                        if (e instanceof com.google.android.gms.common.api.ResolvableApiException) {
+                            try {
+                                ((com.google.android.gms.common.api.ResolvableApiException) e)
+                                        .startResolutionForResult(activity, 2001);
+                            } catch (Exception ignored) {}
+                        }
+                    });
+        } catch (Exception e) {
+            Log.w("MainActivity", "[LOCATION] Could not check location settings: " + e.getMessage());
         }
     }
 

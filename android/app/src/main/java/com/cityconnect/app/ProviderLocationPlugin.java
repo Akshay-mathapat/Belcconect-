@@ -108,6 +108,7 @@ public class ProviderLocationPlugin extends Plugin {
         }
 
         if (!isGpsEnabled && !isNetworkEnabled) {
+            MainActivity.promptEnableDeviceLocationIfNeeded(getActivity());
             JSObject ret = new JSObject();
             ret.put("status", "gps_disabled");
             call.resolve(ret);
@@ -177,9 +178,13 @@ public class ProviderLocationPlugin extends Plugin {
     @PluginMethod
     public void ensureLocationPermission(PluginCall call) {
         if (getPermissionState("location") == PermissionState.GRANTED) {
+            boolean gpsOn = isLocationServiceEnabled();
+            if (!gpsOn) {
+                MainActivity.promptEnableDeviceLocationIfNeeded(getActivity());
+            }
             JSObject ret = new JSObject();
             ret.put("granted", true);
-            ret.put("gpsEnabled", isLocationServiceEnabled());
+            ret.put("gpsEnabled", gpsOn);
             ret.put("permanentlyDenied", false);
             call.resolve(ret);
             return;
@@ -191,12 +196,16 @@ public class ProviderLocationPlugin extends Plugin {
     @PermissionCallback
     private void ensureLocationPermsCallback(PluginCall call) {
         boolean granted = getPermissionState("location") == PermissionState.GRANTED;
+        boolean gpsOn = granted && isLocationServiceEnabled();
+        if (granted && !gpsOn) {
+            MainActivity.promptEnableDeviceLocationIfNeeded(getActivity());
+        }
         boolean canAskAgain = getActivity() == null
             || ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.ACCESS_FINE_LOCATION)
             || ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.ACCESS_COARSE_LOCATION);
         JSObject ret = new JSObject();
         ret.put("granted", granted);
-        ret.put("gpsEnabled", granted && isLocationServiceEnabled());
+        ret.put("gpsEnabled", gpsOn);
         ret.put("permanentlyDenied", !granted && !canAskAgain);
         call.resolve(ret);
     }
