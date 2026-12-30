@@ -233,15 +233,19 @@ export default function ProviderMapView({
           if (routePolylineRef.current) {
             routePolylineRef.current.setLatLngs(latLngs);
             routePolylineRef.current.setStyle({
-              color: data.fallback ? "#f59e0b" : "#2563eb",
-              dashArray: data.fallback ? "8, 8" : undefined
+              color: data.fallback ? "#f59e0b" : "#3730a3",
+              dashArray: data.fallback ? "8, 8" : undefined,
+              weight: data.fallback ? 5 : 6,
+              opacity: data.fallback ? 0.85 : 0.95
             });
           } else {
             routePolylineRef.current = L.polyline(latLngs, {
-              color: data.fallback ? "#f59e0b" : "#2563eb",
+              color: data.fallback ? "#f59e0b" : "#3730a3",
               dashArray: data.fallback ? "8, 8" : undefined,
-              weight: 5,
-              opacity: 0.85
+              weight: data.fallback ? 5 : 6,
+              opacity: data.fallback ? 0.85 : 0.95,
+              lineJoin: "round",
+              lineCap: "round"
             }).addTo(leafletMapRef.current);
           }
         }

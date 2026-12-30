@@ -131,36 +131,34 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3. OSRM routing ONLY when MAPS_PROVIDER explicitly says "osm" (never silent fallback in production)
-    if (provider === "osm") {
-      try {
-        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson`;
-        const res = await fetch(osrmUrl, { signal: AbortSignal.timeout(4000) });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.routes && data.routes.length > 0) {
-            const r = data.routes[0];
-            const distanceMeters = Math.round(r.distance);
-            const durationMinutes = Math.max(1, Math.ceil(r.duration / 60));
-            const coords = (r.geometry?.coordinates || []).map(([lng, lat]: [number, number]) => ({ lat, lng }));
+    // 3. OSRM road-following routing fallback (when Google Directions is unavailable or MAPS_PROVIDER=osm)
+    try {
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson`;
+      const res = await fetch(osrmUrl, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.routes && data.routes.length > 0) {
+          const r = data.routes[0];
+          const distanceMeters = Math.round(r.distance);
+          const durationMinutes = Math.max(1, Math.ceil(r.duration / 60));
+          const coords = (r.geometry?.coordinates || []).map(([lng, lat]: [number, number]) => ({ lat, lng }));
 
-            const result: RouteResult = {
-              success: true,
-              distanceMeters,
-              durationMinutes,
-              coordinates: coords.length > 0 ? coords : [origin, dest],
-              provider: "osm",
-              fallback: false
-            };
+          const result: RouteResult = {
+            success: true,
+            distanceMeters,
+            durationMinutes,
+            coordinates: coords.length > 0 ? coords : [origin, dest],
+            provider: "osm",
+            fallback: false
+          };
 
-            setCachedRoute(cacheKey, result, 45 * 1000);
-            return NextResponse.json(result, {
-              headers: { "Cache-Control": "private, max-age=30" }
-            });
-          }
+          setCachedRoute(cacheKey, result, 45 * 1000);
+          return NextResponse.json(result, {
+            headers: { "Cache-Control": "private, max-age=30" }
+          });
         }
-      } catch {}
-    }
+      }
+    } catch {}
 
     // 4. Offline / Degraded Mode:
     // If upstream map APIs are unreachable, rate-limited, or failed, return straight-line
