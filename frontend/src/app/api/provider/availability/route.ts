@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { query, getClient } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { validateProviderSchedule, isSlotAllowedBySchedule } from "@/lib/providerSchedule";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 /**
  * GET /api/provider/availability
@@ -17,6 +18,15 @@ export async function GET(request: Request) {
 
     if (authUser.role !== "provider" && authUser.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Provider account required" }, { status: 403 });
+    }
+
+    const availBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.providerAvailability,
+      authUser.userId,
+      "Too many schedule updates. Please wait a moment."
+    );
+    if (availBlocked) {
+      return availBlocked;
     }
 
     const providerId = authUser.userId;
@@ -83,6 +93,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Forbidden: Provider account required" }, { status: 403 });
     }
 
+    const availBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.providerAvailability,
+      authUser.userId,
+      "Too many schedule updates. Please wait a moment."
+    );
+    if (availBlocked) {
+      return availBlocked;
+    }
+
     const body = await request.json().catch(() => ({}));
     const { isAvailable } = body;
 
@@ -146,6 +165,15 @@ export async function PUT(request: Request) {
     }
     if (authUser.role !== "provider" && authUser.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Provider account required" }, { status: 403 });
+    }
+
+    const availBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.providerAvailability,
+      authUser.userId,
+      "Too many schedule updates. Please wait a moment."
+    );
+    if (availBlocked) {
+      return availBlocked;
     }
 
     const body = await request.json().catch(() => ({}));

@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import net from "net";
+import { getExponentialBackoffSeconds } from "./rateLimitConfig";
 
 const MAX_MEMORY_ENTRIES = 5000;
 
@@ -7,6 +9,15 @@ export interface RateLimitResult {
   remaining: number;
   retryAfter: number;
   totalPoints: number;
+  serviceUnavailable?: boolean;
+}
+
+export interface AccountCooldownResult {
+  inCooldown: boolean;
+  retryAfter: number;
+  failedAttempts: number;
+  requiresVerification: boolean;
+  serviceUnavailable?: boolean;
 }
 
 export interface IRateLimitStore {
@@ -295,6 +306,7 @@ async function handleStoreError(
       remaining: 0,
       retryAfter: 60,
       totalPoints: 0,
+      serviceUnavailable: true,
     };
   }
 
@@ -336,6 +348,60 @@ export function resolveStore(): IRateLimitStore {
   return memoryFallbackStore;
 }
 
+export function normalizeIpAddress(rawIp: string): string {
+  let ip = (rawIp || "").trim();
+  if (!ip) return "";
+
+  // Strip IPv4-mapped IPv6 prefix ::ffff: before port stripping
+  if (ip.toLowerCase().startsWith("::ffff:")) {
+    ip = ip.slice(7);
+  }
+
+  // Strip surrounding brackets [::1]:port or IPv4:port
+  if (ip.startsWith("[")) {
+    const endBracket = ip.indexOf("]");
+    if (endBracket > 0) ip = ip.slice(1, endBracket);
+  } else if (ip.includes(".") && ip.indexOf(":") === ip.lastIndexOf(":") && ip.includes(":")) {
+    ip = ip.split(":")[0];
+  }
+
+  if (net.isIPv4(ip)) {
+    return ip;
+  }
+
+  if (net.isIPv6(ip)) {
+    // Expand :: and normalize to /64 prefix so host-bit rotation cannot bypass limits
+    const lower = ip.toLowerCase().split("%")[0];
+    const parts = lower.split("::");
+    let head = parts[0] ? parts[0].split(":").filter(Boolean) : [];
+    const tail = parts[1] ? parts[1].split(":").filter(Boolean) : [];
+    if (parts.length === 2) {
+      const missing = Math.max(0, 8 - (head.length + tail.length));
+      head = [...head, ...Array(missing).fill("0"), ...tail];
+    }
+    const normalized = head.slice(0, 4).map((g) => g.padStart(4, "0")).join(":");
+    return `${normalized}::/64`;
+  }
+
+  return ip;
+}
+
+export function hashAccountIdentifier(identifier: string): string {
+  const normalized = (identifier || "").trim().toLowerCase();
+  return crypto.createHash("sha256").update(`belconnect:acct:${normalized}`).digest("hex").slice(0, 40);
+}
+
+export function logRateLimitSecurityEvent(
+  eventType: string,
+  details: Record<string, string | number | boolean | undefined>
+): void {
+  const safeFields = Object.entries(details)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(" ");
+  console.warn(`[SECURITY_RATE_LIMIT] event=${eventType} ${safeFields}`);
+}
+
 export function getClientIp(request?: Request | { headers?: Headers | Record<string, string | null | undefined> }): string {
   const headers = request && "headers" in request ? request.headers : null;
   if (headers) {
@@ -345,15 +411,25 @@ export function getClientIp(request?: Request | { headers?: Headers | Record<str
       return rec[name] || rec[name.toLowerCase()] || null;
     };
 
-    const forwarded = getHeader("x-forwarded-for");
-    if (forwarded) {
-      const first = forwarded.split(",")[0].trim();
-      if (first) return first;
+    // 1. Prefer platform-verified headers that cannot be spoofed by clients on Vercel / Cloudflare
+    for (const trustedHeader of ["x-vercel-forwarded-for", "cf-connecting-ip", "x-real-ip"]) {
+      const val = getHeader(trustedHeader);
+      if (val && val.trim()) {
+        const candidate = normalizeIpAddress(val.split(",")[0].trim());
+        if (candidate) return candidate;
+      }
     }
 
-    const realIp = getHeader("x-real-ip");
-    if (realIp && realIp.trim()) {
-      return realIp.trim();
+    // 2. Fallback to x-forwarded-for using the rightmost entry (appended by edge proxy, not client-spoofed leftmost)
+    const forwarded = getHeader("x-forwarded-for");
+    if (forwarded) {
+      const hops = forwarded
+        .split(",")
+        .map((h) => normalizeIpAddress(h))
+        .filter(Boolean);
+      if (hops.length > 0) {
+        return hops[hops.length - 1];
+      }
     }
   }
 
@@ -415,8 +491,7 @@ export async function checkEmailRateLimit(
   fallbackToMemory: boolean = false,
   windowSeconds: number = 15 * 60
 ): Promise<RateLimitResult> {
-  const cleanEmail = email.trim().toLowerCase();
-  const key = `rl:fail:email:${cleanEmail}`;
+  const key = `rl:fail:acct:${hashAccountIdentifier(email)}`;
   const store = storeOverride || resolveStore();
 
   try {
@@ -439,7 +514,8 @@ export async function checkUserRateLimit(
   windowSeconds: number = 60,
   storeOverride?: IRateLimitStore,
   failClosed: boolean = false,
-  fallbackToMemory: boolean = false
+  fallbackToMemory: boolean = false,
+  prefix?: string
 ): Promise<RateLimitResult> {
   const cleanUserId = (userId || "").trim();
   if (!cleanUserId) {
@@ -451,7 +527,7 @@ export async function checkUserRateLimit(
     };
   }
 
-  const key = `rl:user:${cleanUserId}`;
+  const key = prefix ? `rl:${prefix}:user:${cleanUserId}` : `rl:user:${cleanUserId}`;
   const store = storeOverride || resolveStore();
 
   try {
@@ -468,25 +544,130 @@ export async function checkUserRateLimit(
   }
 }
 
+const memoryCooldownMap = new Map<string, { points: number; cooldownUntil: number; expireAt: number }>();
+
+export async function checkAccountCooldown(
+  email: string,
+  failClosed: boolean = true
+): Promise<AccountCooldownResult> {
+  const key = `rl:fail:acct:${hashAccountIdentifier(email)}`;
+  const store = resolveStore();
+
+  if (store.name === "postgres") {
+    try {
+      const db = await import("./db");
+      const res = await db.query(
+        `SELECT points,
+                GREATEST(0, CEIL(EXTRACT(EPOCH FROM (cooldown_until - NOW()))))::int AS cooldown_secs
+         FROM rate_limits
+         WHERE key = $1 AND expire_at > NOW()`,
+        [key]
+      );
+      if (!res.rows || res.rows.length === 0) {
+        return { inCooldown: false, retryAfter: 0, failedAttempts: 0, requiresVerification: false };
+      }
+      const points = Number(res.rows[0].points) || 0;
+      const cooldownSecs = Number(res.rows[0].cooldown_secs) || 0;
+      return {
+        inCooldown: cooldownSecs > 0,
+        retryAfter: cooldownSecs,
+        failedAttempts: points,
+        requiresVerification: points > 10,
+      };
+    } catch (err) {
+      if (failClosed) {
+        logRateLimitSecurityEvent("RATE_LIMIT_STORE_FAILURE", { op: "checkAccountCooldown", key });
+        return { inCooldown: true, retryAfter: 60, failedAttempts: 0, requiresVerification: false, serviceUnavailable: true };
+      }
+    }
+  }
+
+  const now = Date.now();
+  const entry = memoryCooldownMap.get(key);
+  if (!entry || now >= entry.expireAt) {
+    return { inCooldown: false, retryAfter: 0, failedAttempts: 0, requiresVerification: false };
+  }
+  const cooldownSecs = entry.cooldownUntil > now ? Math.ceil((entry.cooldownUntil - now) / 1000) : 0;
+  return {
+    inCooldown: cooldownSecs > 0,
+    retryAfter: cooldownSecs,
+    failedAttempts: entry.points,
+    requiresVerification: entry.points > 10,
+  };
+}
+
 export async function recordLoginFailure(
   email: string,
   limit: number = 10,
   windowSeconds: number = 15 * 60,
   storeOverride?: IRateLimitStore,
   fallbackToMemory: boolean = true
-): Promise<RateLimitResult> {
-  const cleanEmail = email.trim().toLowerCase();
-  const key = `rl:fail:email:${cleanEmail}`;
+): Promise<RateLimitResult & { backoffSeconds?: number; requiresVerification?: boolean }> {
+  const key = `rl:fail:acct:${hashAccountIdentifier(email)}`;
   const store = storeOverride || resolveStore();
+
+  if (!storeOverride && store.name === "postgres") {
+    try {
+      const db = await import("./db");
+      const res = await db.query(
+        `INSERT INTO rate_limits (key, points, expire_at, cooldown_until, updated_at)
+         VALUES ($1, 1, NOW() + ($2 || ' seconds')::interval, NULL, NOW())
+         ON CONFLICT (key) DO UPDATE
+         SET points = CASE WHEN rate_limits.expire_at < NOW() THEN 1 ELSE rate_limits.points + 1 END,
+             expire_at = CASE WHEN rate_limits.expire_at < NOW() THEN NOW() + ($2 || ' seconds')::interval ELSE rate_limits.expire_at END,
+             cooldown_until = CASE
+               WHEN (CASE WHEN rate_limits.expire_at < NOW() THEN 1 ELSE rate_limits.points + 1 END) <= 3 THEN NULL
+               WHEN (CASE WHEN rate_limits.expire_at < NOW() THEN 1 ELSE rate_limits.points + 1 END) = 4 THEN NOW() + INTERVAL '2 seconds'
+               WHEN (CASE WHEN rate_limits.expire_at < NOW() THEN 1 ELSE rate_limits.points + 1 END) = 5 THEN NOW() + INTERVAL '4 seconds'
+               WHEN (CASE WHEN rate_limits.expire_at < NOW() THEN 1 ELSE rate_limits.points + 1 END) = 6 THEN NOW() + INTERVAL '8 seconds'
+               WHEN (CASE WHEN rate_limits.expire_at < NOW() THEN 1 ELSE rate_limits.points + 1 END) = 7 THEN NOW() + INTERVAL '16 seconds'
+               WHEN (CASE WHEN rate_limits.expire_at < NOW() THEN 1 ELSE rate_limits.points + 1 END) = 8 THEN NOW() + INTERVAL '32 seconds'
+               ELSE NOW() + INTERVAL '60 seconds'
+             END,
+             updated_at = NOW()
+         RETURNING points,
+                   GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expire_at - NOW()))))::int AS retry_after,
+                   GREATEST(0, CEIL(EXTRACT(EPOCH FROM (COALESCE(cooldown_until, NOW()) - NOW()))))::int AS backoff_secs`,
+        [key, windowSeconds]
+      );
+      if (res.rows && res.rows.length > 0) {
+        const points = Number(res.rows[0].points) || 1;
+        const backoffSeconds = Number(res.rows[0].backoff_secs) || 0;
+        const isAllowed = points < limit;
+        if (backoffSeconds > 0) {
+          logRateLimitSecurityEvent("AUTH_BACKOFF_TRIGGERED", { key, failedAttempts: points, backoffSeconds });
+        }
+        return {
+          isAllowed,
+          remaining: Math.max(0, limit - points),
+          retryAfter: isAllowed ? backoffSeconds : Math.max(backoffSeconds, Number(res.rows[0].retry_after) || windowSeconds),
+          totalPoints: points,
+          backoffSeconds,
+          requiresVerification: points > 10,
+        };
+      }
+    } catch (err) {
+      return await handleStoreError("postgres", "record login failure", key, err, false, fallbackToMemory, limit, windowSeconds);
+    }
+  }
 
   try {
     const { points, retryAfter } = await store.increment(key, windowSeconds);
+    const backoffSeconds = getExponentialBackoffSeconds(points);
+    const now = Date.now();
+    memoryCooldownMap.set(key, {
+      points,
+      cooldownUntil: backoffSeconds > 0 ? now + backoffSeconds * 1000 : 0,
+      expireAt: now + windowSeconds * 1000,
+    });
     const isAllowed = points < limit;
     return {
       isAllowed,
       remaining: Math.max(0, limit - points),
-      retryAfter: isAllowed ? 0 : retryAfter,
+      retryAfter: isAllowed ? backoffSeconds : Math.max(backoffSeconds, retryAfter),
       totalPoints: points,
+      backoffSeconds,
+      requiresVerification: points > 10,
     };
   } catch (err: unknown) {
     return await handleStoreError(store.name, "record login failure", key, err, false, fallbackToMemory, limit, windowSeconds);
@@ -497,21 +678,17 @@ export async function recordLoginSuccess(
   email: string,
   storeOverride?: IRateLimitStore
 ): Promise<void> {
-  const cleanEmail = email.trim().toLowerCase();
-  const key = `rl:fail:email:${cleanEmail}`;
+  const key = `rl:fail:acct:${hashAccountIdentifier(email)}`;
   const store = storeOverride || resolveStore();
 
   try {
     await store.reset(key);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    console.warn(
-      `[RateLimit] Error resetting failure for ${cleanEmail}:`,
-      msg
-    );
+    console.warn(`[RateLimit] Error resetting failure for ${key}:`, msg);
   }
 
-  // Also reset in-memory fallback store
+  memoryCooldownMap.delete(key);
   try {
     await memoryFallbackStore.reset(key);
   } catch {

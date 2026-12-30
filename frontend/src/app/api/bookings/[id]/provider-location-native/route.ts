@@ -4,6 +4,7 @@ import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { getSignalingUrl } from "@/lib/signalingUrl";
 import { getInternalApiSecret } from "@/lib/internalSecret";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 const ACTIVE_TRACKING_STATUSES = ["OnTheWay", "Started"];
 
@@ -46,6 +47,11 @@ export async function POST(
         },
         { status: 401 }
       );
+    }
+
+    const locBlocked = await enforcePolicyRateLimit(RATE_LIMIT_POLICIES.liveLocationUpdate, authUser.userId);
+    if (locBlocked) {
+      return locBlocked;
     }
 
     const body = await request.json();

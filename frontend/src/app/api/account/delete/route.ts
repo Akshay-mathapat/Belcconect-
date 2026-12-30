@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { query, getClient, verifyPassword } from "@/lib/db";
-import { checkIpRateLimit, checkUserRateLimit } from "@/lib/rateLimit";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 import { normalizeIndianPhone } from "@/lib/phone";
 import { hashOtpWithHmac, sendPasswordResetOtpEmail } from "@/lib/email";
 import { performAccountDeletionTx } from "@/lib/accountDeletion";
@@ -13,13 +13,14 @@ export async function POST(request: Request) {
   if (csrfError) return csrfError;
 
   try {
-    // Rate limit: 20 requests per hour per IP
-    const ipRate = await checkIpRateLimit(request, 20, 3600);
-    if (!ipRate.isAllowed) {
-      return NextResponse.json(
-        { error: "Too many deletion requests. Please try again later." },
-        { status: 429 }
-      );
+    // Rate limit: 20 requests per hour per IP (fail-closed)
+    const ipBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.accountDeleteIp,
+      request,
+      "Too many deletion requests. Please try again later."
+    );
+    if (ipBlocked) {
+      return ipBlocked;
     }
 
     const authUser = await getAuthenticatedUser(request);
@@ -30,12 +31,13 @@ export async function POST(request: Request) {
 
     // Case 1: In-App Authenticated User Deletion
     if (authUser) {
-      const userRate = await checkUserRateLimit(authUser.userId, 5, 3600);
-      if (!userRate.isAllowed) {
-        return NextResponse.json(
-          { error: "Too many deletion attempts for this user. Please try again later." },
-          { status: 429 }
-        );
+      const userBlocked = await enforcePolicyRateLimit(
+        RATE_LIMIT_POLICIES.accountDeleteUser,
+        authUser.userId,
+        "Too many deletion attempts for this user. Please try again later."
+      );
+      if (userBlocked) {
+        return userBlocked;
       }
 
       const userId = authUser.userId;

@@ -8,12 +8,17 @@ import {
   memoryFallbackStore,
   resolveStore,
   getClientIp,
+  normalizeIpAddress,
+  hashAccountIdentifier,
+  logRateLimitSecurityEvent,
   checkIpRateLimit,
   checkUserRateLimit,
   checkEmailRateLimit,
+  checkAccountCooldown,
   recordLoginFailure,
   recordLoginSuccess,
 } from "./rateLimitCore";
+import { RATE_LIMIT_POLICIES, type RateLimitPolicy } from "./rateLimitConfig";
 
 // Initialize PostgreSQL store with the DB query runner
 setPostgresQueryFn(query);
@@ -23,6 +28,7 @@ export interface RateLimitResult {
   remaining: number;
   retryAfter: number;
   totalPoints: number;
+  serviceUnavailable?: boolean;
 }
 
 export interface IRateLimitStore {
@@ -39,12 +45,107 @@ export {
   memoryFallbackStore,
   resolveStore,
   getClientIp,
+  normalizeIpAddress,
+  hashAccountIdentifier,
+  logRateLimitSecurityEvent,
   checkIpRateLimit,
   checkUserRateLimit,
   checkEmailRateLimit,
+  checkAccountCooldown,
   recordLoginFailure,
   recordLoginSuccess,
+  RATE_LIMIT_POLICIES,
 };
+
+export function buildRateLimitExceededResponse(
+  retryAfter: number,
+  limit: number,
+  customMessage?: string
+): NextResponse {
+  const safeRetry = Math.max(1, Math.ceil(retryAfter || 1));
+  const msg = customMessage || `Too many requests. Please try again in ${safeRetry} second(s).`;
+  return NextResponse.json(
+    {
+      success: false,
+      code: "RATE_LIMIT_EXCEEDED",
+      message: msg,
+      error: msg,
+      retryAfter: safeRetry,
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(safeRetry),
+        "X-RateLimit-Limit": String(limit),
+        "X-RateLimit-Remaining": "0",
+      },
+    }
+  );
+}
+
+export function buildRateLimitUnavailableResponse(): NextResponse {
+  const msg = "Service temporarily unavailable. Please try again shortly.";
+  return NextResponse.json(
+    {
+      success: false,
+      code: "RATE_LIMIT_UNAVAILABLE",
+      message: msg,
+      error: msg,
+      retryAfter: 60,
+    },
+    {
+      status: 503,
+      headers: {
+        "Retry-After": "60",
+      },
+    }
+  );
+}
+
+/**
+ * Enforces a centralized RateLimitPolicy for IP, user, or pair keys.
+ */
+export async function enforcePolicyRateLimit(
+  policy: RateLimitPolicy,
+  subject: Request | string,
+  customMessage?: string
+): Promise<NextResponse | null> {
+  const res =
+    policy.keyStrategy === "ip"
+      ? await checkIpRateLimit(
+          subject,
+          policy.maxRequests,
+          policy.windowSeconds,
+          undefined,
+          policy.id,
+          policy.failClosed,
+          policy.fallbackToMemory
+        )
+      : await checkUserRateLimit(
+          typeof subject === "string" ? subject : getClientIp(subject),
+          policy.maxRequests,
+          policy.windowSeconds,
+          undefined,
+          policy.failClosed,
+          policy.fallbackToMemory,
+          policy.id
+        );
+
+  if (res.serviceUnavailable) {
+    logRateLimitSecurityEvent("RATE_LIMIT_STORE_FAILURE", { policy: policy.id });
+    return buildRateLimitUnavailableResponse();
+  }
+
+  if (!res.isAllowed) {
+    logRateLimitSecurityEvent("RATE_LIMIT_VIOLATION", {
+      policy: policy.id,
+      retryAfter: res.retryAfter,
+    });
+    return buildRateLimitExceededResponse(res.retryAfter, policy.maxRequests, customMessage);
+  }
+
+  return null;
+}
 
 /**
  * Compatibility wrapper for endpoints using checkRateLimit(request, limit, windowMs).
@@ -53,7 +154,8 @@ export async function checkRateLimit(
   request: Request,
   limit: number = 120,
   windowMs: number = 60 * 1000,
-  prefix?: string
+  prefix?: string,
+  failClosed: boolean = false
 ): Promise<{
   isAllowed: boolean;
   remaining: number;
@@ -62,7 +164,7 @@ export async function checkRateLimit(
   response?: NextResponse;
 }> {
   const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
-  
+
   let routePrefix = prefix;
   if (!routePrefix && request && typeof request.url === "string") {
     try {
@@ -73,30 +175,38 @@ export async function checkRateLimit(
     }
   }
 
-  const result = await checkIpRateLimit(request, limit, windowSeconds, undefined, routePrefix);
+  const result = await checkIpRateLimit(
+    request,
+    limit,
+    windowSeconds,
+    undefined,
+    routePrefix,
+    failClosed,
+    !failClosed
+  );
+
+  if (result.serviceUnavailable) {
+    logRateLimitSecurityEvent("RATE_LIMIT_STORE_FAILURE", { route: routePrefix || "unknown" });
+    return {
+      isAllowed: false,
+      remaining: 0,
+      limit,
+      resetTime: Date.now() + 60_000,
+      response: buildRateLimitUnavailableResponse(),
+    };
+  }
 
   if (!result.isAllowed) {
-    const response = NextResponse.json(
-      {
-        error: `Too many requests. Please try again in ${result.retryAfter} second(s).`,
-        retryAfter: result.retryAfter,
-      },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(result.retryAfter),
-          "X-RateLimit-Limit": String(limit),
-          "X-RateLimit-Remaining": "0",
-        },
-      }
-    );
-
+    logRateLimitSecurityEvent("RATE_LIMIT_VIOLATION", {
+      route: routePrefix || "unknown",
+      retryAfter: result.retryAfter,
+    });
     return {
       isAllowed: false,
       remaining: 0,
       limit,
       resetTime: Date.now() + result.retryAfter * 1000,
-      response,
+      response: buildRateLimitExceededResponse(result.retryAfter, limit),
     };
   }
 

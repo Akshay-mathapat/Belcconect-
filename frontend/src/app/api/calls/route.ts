@@ -16,6 +16,7 @@ import { sendCallSignal } from "@/lib/socketSignaling";
 import { callSignaling } from "@/lib/callSignaling";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { sendPushToUser, sendCallPushWakeUp } from "@/lib/pushNotifications";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   const csrfError = await assertCsrfOrigin(request);
@@ -47,6 +48,15 @@ export async function POST(request: Request) {
     }
 
     const authenticatedUserId = authUser.userId;
+
+    const userCallBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.callInitiateUser,
+      authenticatedUserId,
+      "Too many call attempts. Please wait a minute before calling again."
+    );
+    if (userCallBlocked) {
+      return userCallBlocked;
+    }
     const body = await request.json();
     const { bookingId, providerId, serviceName } = body;
 
@@ -101,6 +111,14 @@ export async function POST(request: Request) {
       }
 
       const receiverId = providerRes.rows[0].id as string;
+      const pairBlocked = await enforcePolicyRateLimit(
+        RATE_LIMIT_POLICIES.callInitiatePair,
+        `${authenticatedUserId}:${receiverId}`,
+        "Too many call attempts to this recipient. Please wait a minute."
+      );
+      if (pairBlocked) {
+        return pairBlocked;
+      }
       const [isReceiverBusy, existingCall] = await Promise.all([
         checkUserBusy(receiverId),
         getActiveEnquiryCall(authenticatedUserId, receiverId)
@@ -223,6 +241,15 @@ export async function POST(request: Request) {
 
     if (!receiverId || receiverId === actualCallerId) {
       return NextResponse.json({ error: "Receiver not found for this booking" }, { status: 400 });
+    }
+
+    const pairBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.callInitiatePair,
+      `${actualCallerId}:${receiverId}`,
+      "Too many call attempts for this booking. Please wait a minute."
+    );
+    if (pairBlocked) {
+      return pairBlocked;
     }
 
     // 5. Allow calls between booking participants at any time regardless of booking status.

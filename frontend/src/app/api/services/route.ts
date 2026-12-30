@@ -2,9 +2,15 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 export async function GET(request: Request) {
   try {
+    const searchBlocked = await enforcePolicyRateLimit(RATE_LIMIT_POLICIES.providerSearch, request);
+    if (searchBlocked) {
+      return searchBlocked;
+    }
+
     const { searchParams } = new URL(request.url);
     const providerId = searchParams.get("providerId");
     const category = searchParams.get("category");

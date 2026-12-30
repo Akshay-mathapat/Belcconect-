@@ -6,6 +6,7 @@ import { sendPushToUser } from "@/lib/pushNotifications";
 import { sendBookingConfirmationSms } from "@/lib/sms/smsService";
 import { validateStatusTransition } from "@/lib/bookingLifecycle";
 import { throttledExpireStaleBookings, lazyExpireBookingById, getSuggestedProviders } from "@/lib/bookingExpiry";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 import crypto from "crypto";
 
 const parseCoord = (val: any): number | null => {
@@ -283,6 +284,17 @@ export async function PATCH(
 
     const body = await request.json();
     const { status, date, time, rating, reviewComment, cancellationReason, cancellationNote, reason, noShowReason } = body;
+
+    if (status === "Cancelled" || date !== undefined || time !== undefined) {
+      const rateBlocked = await enforcePolicyRateLimit(
+        RATE_LIMIT_POLICIES.bookingCancelReschedule,
+        authUser.userId,
+        "Too many booking cancel/reschedule requests. Please try again shortly."
+      );
+      if (rateBlocked) {
+        return rateBlocked;
+      }
+    }
 
     // Check if booking exists and fetch previous record with flexible ID match
     const checkRes = await query(

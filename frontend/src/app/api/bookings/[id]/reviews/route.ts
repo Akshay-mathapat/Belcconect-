@@ -2,6 +2,7 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 // Helper to normalize and sanitize booking IDs
 function normalizeBookingId(rawId: string): { raw: string; clean: string } {
@@ -149,6 +150,15 @@ export async function POST(
         { error: "Unauthorized: Missing authentication token" },
         { status: 401 }
       );
+    }
+
+    const reviewBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.reviewSubmit,
+      authUser.userId,
+      "Too many review submissions. Please try again later."
+    );
+    if (reviewBlocked) {
+      return reviewBlocked;
     }
 
     // 2. Fetch booking record

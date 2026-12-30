@@ -2,6 +2,7 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   const csrfError = await assertCsrfOrigin(request);
@@ -14,6 +15,15 @@ export async function POST(request: Request) {
         { error: "Unauthorized: Missing authentication token" },
         { status: 401 }
       );
+    }
+
+    const abuseBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.reportAbuse,
+      authUser.userId,
+      "Too many block requests. Please try again later."
+    );
+    if (abuseBlocked) {
+      return abuseBlocked;
     }
 
     const body = await request.json();

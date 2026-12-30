@@ -2,7 +2,7 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { query } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 import { parseAndValidate, verifyResetOtpSchema } from "@/lib/validations";
 import { hashOtpWithHmac } from "@/lib/email";
 
@@ -10,10 +10,10 @@ export async function POST(request: Request) {
   const csrfError = await assertCsrfOrigin(request);
   if (csrfError) return csrfError;
 
-  // 1. Rate Limiting Check (Max 5 verification attempts per 5 minutes per IP)
-  const rateLimit = await checkRateLimit(request, 5, 5 * 60 * 1000);
-  if (!rateLimit.isAllowed && rateLimit.response) {
-    return rateLimit.response;
+  // 1. Rate Limiting Check (Max 5 verification attempts per 5 minutes per IP, fail-closed)
+  const ipBlocked = await enforcePolicyRateLimit(RATE_LIMIT_POLICIES.verifyResetOtpIp, request);
+  if (ipBlocked) {
+    return ipBlocked;
   }
 
   try {
@@ -24,6 +24,15 @@ export async function POST(request: Request) {
 
     const { email, otp } = validation.data;
     const cleanEmail = email.trim().toLowerCase();
+
+    const challengeBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.verifyResetOtpChallenge,
+      cleanEmail,
+      "Too many verification attempts. Please request a new code."
+    );
+    if (challengeBlocked) {
+      return challengeBlocked;
+    }
 
     // Fetch latest active OTP record for this email
     const otpRes = await query(

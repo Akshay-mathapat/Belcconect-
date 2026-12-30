@@ -3,11 +3,15 @@ import { NextResponse } from "next/server";
 import { query, verifyPassword } from "@/lib/db";
 import { signJwtToken } from "@/lib/jwt";
 import {
-  checkIpRateLimit,
-  checkEmailRateLimit,
+  enforcePolicyRateLimit,
+  checkAccountCooldown,
+  buildRateLimitExceededResponse,
+  buildRateLimitUnavailableResponse,
+  RATE_LIMIT_POLICIES,
   recordLoginFailure,
   recordLoginSuccess,
 } from "@/lib/rateLimit";
+import { verifyOptionalTurnstileToken } from "@/lib/turnstile";
 import { parseAndValidate, loginSchema } from "@/lib/validations";
 import { createSession, setSessionCookie, type UserRole } from "@/lib/session";
 
@@ -15,23 +19,14 @@ export async function POST(request: Request) {
   const csrfError = await assertCsrfOrigin(request);
   if (csrfError) return csrfError;
 
-  // 1. IP Ceiling Rate Limit Check (120 req/min)
-  const ipLimit = await checkIpRateLimit(request, 120, 60, undefined, undefined, false, true);
-  if (!ipLimit.isAllowed) {
-    return NextResponse.json(
-      {
-        error: "Too many requests. Please try again later.",
-        retryAfter: ipLimit.retryAfter,
-      },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(ipLimit.retryAfter),
-          "X-RateLimit-Limit": "120",
-          "X-RateLimit-Remaining": "0",
-        },
-      }
-    );
+  // 1. IP Ceiling Rate Limit Check (20 req/min per normalized IP, fail-closed)
+  const ipBlocked = await enforcePolicyRateLimit(
+    RATE_LIMIT_POLICIES.authLoginIp,
+    request,
+    "Too many login requests. Please try again later."
+  );
+  if (ipBlocked) {
+    return ipBlocked;
   }
 
   try {
@@ -51,22 +46,35 @@ export async function POST(request: Request) {
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // 3. Per-normalized-email failure rate limit check (10 failures / 15 min)
-    const emailLimit = await checkEmailRateLimit(cleanEmail, 10, undefined, false, true, 15 * 60);
-    if (!emailLimit.isAllowed) {
-      return NextResponse.json(
-        {
-          error: "Too many failed login attempts. Please try again later.",
-          retryAfter: emailLimit.retryAfter,
-        },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": String(emailLimit.retryAfter),
-            "X-RateLimit-Limit": "10",
-            "X-RateLimit-Remaining": "0",
-          },
-        }
+    // 3. Per-normalized-account exponential backoff & failure limit check (before DB/Argon2)
+    const cooldown = await checkAccountCooldown(cleanEmail, true);
+    if (cooldown.serviceUnavailable) {
+      return buildRateLimitUnavailableResponse();
+    }
+
+    if (cooldown.requiresVerification) {
+      const turnstileToken = (validation.data as Record<string, unknown>)?.turnstileToken;
+      const turnstile = await verifyOptionalTurnstileToken(
+        request,
+        typeof turnstileToken === "string" ? turnstileToken : null,
+        true
+      );
+      if (!turnstile.verified) {
+        return buildRateLimitExceededResponse(
+          cooldown.retryAfter || 60,
+          RATE_LIMIT_POLICIES.authLoginAccount.maxRequests,
+          turnstile.error || "Too many failed login attempts. Please complete verification and try again."
+        );
+      }
+    }
+
+    if (cooldown.inCooldown || cooldown.failedAttempts >= RATE_LIMIT_POLICIES.authLoginAccount.maxRequests) {
+      return buildRateLimitExceededResponse(
+        cooldown.retryAfter || 60,
+        RATE_LIMIT_POLICIES.authLoginAccount.maxRequests,
+        cooldown.inCooldown
+          ? `Too many failed login attempts. Please try again in ${cooldown.retryAfter} second(s).`
+          : "Too many failed login attempts. Please try again later."
       );
     }
 

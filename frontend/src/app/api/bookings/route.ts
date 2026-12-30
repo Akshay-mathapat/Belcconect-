@@ -6,6 +6,7 @@ import { normalizeIndianPhone } from "@/lib/validations";
 import { throttledExpireStaleBookings, lazyExpireUserBookings } from "@/lib/bookingExpiry";
 import { sendPushToUser } from "@/lib/pushNotifications";
 import { isSlotAllowedBySchedule } from "@/lib/providerSchedule";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 // Helper to map DB row to Frontend Booking type
 function mapRowToBooking(row: any) {
@@ -211,6 +212,15 @@ export async function POST(request: Request) {
     }
 
     const requesterId = authUser.userId;
+
+    const rateBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.bookingCreate,
+      requesterId,
+      "Too many booking requests. Please wait a few minutes before trying again."
+    );
+    if (rateBlocked) {
+      return rateBlocked;
+    }
 
     const body = await request.json().catch(() => ({}));
     const {

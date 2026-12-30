@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { createCallReport } from "@/lib/calls";
 import { getAuthenticatedUser } from "@/lib/jwt";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -21,6 +22,15 @@ export async function POST(
         { error: "Unauthorized" },
         { status: 401 }
       );
+    }
+
+    const abuseBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.reportAbuse,
+      authUser.userId,
+      "Too many report submissions. Please try again later."
+    );
+    if (abuseBlocked) {
+      return abuseBlocked;
     }
 
     const { id: callId } = await params;

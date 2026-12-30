@@ -2,7 +2,15 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query, verifyPassword } from "@/lib/db";
 import { signJwtToken } from "@/lib/jwt";
-import { checkRateLimit } from "@/lib/rateLimit";
+import {
+  enforcePolicyRateLimit,
+  checkAccountCooldown,
+  buildRateLimitExceededResponse,
+  buildRateLimitUnavailableResponse,
+  recordLoginFailure,
+  recordLoginSuccess,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rateLimit";
 import { createSession, setSessionCookie, getCookieConfig, getRoleSessionLifetimes } from "@/lib/session";
 
 export async function POST(request: Request) {
@@ -10,10 +18,10 @@ export async function POST(request: Request) {
   if (csrfError) return csrfError;
 
   try {
-    // 1. Strict rate limiting on admin login (max 5 requests per 15 minutes)
-    const rateLimit = await checkRateLimit(request, 5, 15 * 60 * 1000);
-    if (!rateLimit.isAllowed) {
-      return rateLimit.response!;
+    // 1. Strict rate limiting on admin login (max 5 requests per 15 minutes, fail-closed)
+    const ipBlocked = await enforcePolicyRateLimit(RATE_LIMIT_POLICIES.adminLogin, request);
+    if (ipBlocked) {
+      return ipBlocked;
     }
 
     const body = await request.json().catch(() => ({}));
@@ -27,6 +35,16 @@ export async function POST(request: Request) {
     }
 
     const cleanEmail = email.trim().toLowerCase();
+    const cooldown = await checkAccountCooldown(`admin:${cleanEmail}`, true);
+    if (cooldown.serviceUnavailable) {
+      return buildRateLimitUnavailableResponse();
+    }
+    if (cooldown.inCooldown || cooldown.failedAttempts >= RATE_LIMIT_POLICIES.adminLogin.maxRequests) {
+      return buildRateLimitExceededResponse(
+        cooldown.retryAfter || 60,
+        RATE_LIMIT_POLICIES.adminLogin.maxRequests
+      );
+    }
 
     // 2. Query admin user from admins table
     const result = await query(
@@ -35,6 +53,7 @@ export async function POST(request: Request) {
     );
 
     if (result.rows.length === 0) {
+      await recordLoginFailure(`admin:${cleanEmail}`);
       return NextResponse.json(
         { error: "Invalid administrator credentials." },
         { status: 401 }
@@ -46,11 +65,14 @@ export async function POST(request: Request) {
     // 3. Verify password using Argon2 helper
     const isValid = await verifyPassword(password, admin.password_hash);
     if (!isValid) {
+      await recordLoginFailure(`admin:${cleanEmail}`);
       return NextResponse.json(
         { error: "Invalid administrator credentials." },
         { status: 401 }
       );
     }
+
+    await recordLoginSuccess(`admin:${cleanEmail}`);
 
     // 4. Create server-side admin session in PostgreSQL with graceful fallback
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;

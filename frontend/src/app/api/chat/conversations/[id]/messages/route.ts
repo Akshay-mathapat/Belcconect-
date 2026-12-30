@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "@/lib/jwt";
 import { sendPushToUser } from "@/lib/pushNotifications";
 import { getInternalApiSecret } from "@/lib/internalSecret";
 import { getSignalingUrl } from "@/lib/signalingUrl";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -42,6 +43,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         { error: "Forbidden: You are not an authorized participant in this conversation" },
         { status: 403 }
       );
+    }
+
+    const msgBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.chatMessage,
+      authUser.userId,
+      "You are sending messages too quickly. Please slow down."
+    );
+    if (msgBlocked) {
+      return msgBlocked;
     }
 
     const messagesResult = await query(
@@ -117,6 +127,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         { error: "Forbidden: You are not an authorized participant in this conversation" },
         { status: 403 }
       );
+    }
+
+    const msgBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.chatMessage,
+      authUser.userId,
+      "You are sending messages too quickly. Please slow down."
+    );
+    if (msgBlocked) {
+      return msgBlocked;
     }
 
     const body = await req.json().catch(() => ({}));

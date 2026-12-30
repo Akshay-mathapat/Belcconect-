@@ -2,7 +2,7 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { query } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 import { parseAndValidate, forgotPasswordSchema } from "@/lib/validations";
 import { sendPasswordResetOtpEmail, hashOtpWithHmac } from "@/lib/email";
 
@@ -12,10 +12,10 @@ export async function POST(request: Request) {
 
   console.log("[PASSWORD_RESET] request-received");
 
-  // 1. Rate Limiting Check (Max 5 requests per 15 minutes per IP)
-  const rateLimit = await checkRateLimit(request, 5, 15 * 60 * 1000);
-  if (!rateLimit.isAllowed && rateLimit.response) {
-    return rateLimit.response;
+  // 1. Rate Limiting Check (Max 5 requests per 15 minutes per IP, fail-closed)
+  const ipBlocked = await enforcePolicyRateLimit(RATE_LIMIT_POLICIES.forgotPasswordIp, request);
+  if (ipBlocked) {
+    return ipBlocked;
   }
 
   const genericResponse = NextResponse.json({
@@ -31,6 +31,15 @@ export async function POST(request: Request) {
 
     const { email } = validation.data;
     const cleanEmail = email.trim().toLowerCase();
+
+    const accountBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.forgotPasswordAccount,
+      cleanEmail,
+      "Too many password reset requests for this account. Please try again later."
+    );
+    if (accountBlocked) {
+      return accountBlocked;
+    }
 
     // Find user across customers, service_providers, job_providers by EXACT normalized email
     let foundUser: { id: string; email: string; user_table: string } | null = null;

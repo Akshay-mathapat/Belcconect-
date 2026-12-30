@@ -2,6 +2,7 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 const ACTIVE_TRACKING_STATUSES = ["OnTheWay", "Started"];
 
@@ -35,6 +36,11 @@ export async function POST(
         { error: "Unauthorized: Missing or invalid authentication token" },
         { status: 401 }
       );
+    }
+
+    const locBlocked = await enforcePolicyRateLimit(RATE_LIMIT_POLICIES.liveLocationUpdate, authUser.userId);
+    if (locBlocked) {
+      return locBlocked;
     }
 
     const body = await request.json();

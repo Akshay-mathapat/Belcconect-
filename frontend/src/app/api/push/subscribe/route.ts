@@ -2,20 +2,7 @@ import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/jwt";
-
-const subscribeRateMap = new Map<string, number[]>();
-
-function isRateLimited(key: string, maxRequests = 20, windowMs = 60_000): boolean {
-  const now = Date.now();
-  const timestamps = (subscribeRateMap.get(key) || []).filter((ts) => now - ts < windowMs);
-  if (timestamps.length >= maxRequests) {
-    subscribeRateMap.set(key, timestamps);
-    return true;
-  }
-  timestamps.push(now);
-  subscribeRateMap.set(key, timestamps);
-  return false;
-}
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 
 function isValidPushEndpoint(endpoint: unknown): endpoint is string {
   if (typeof endpoint !== "string" || endpoint.length === 0 || endpoint.length > 2048) {
@@ -40,8 +27,13 @@ export async function POST(req: Request) {
     }
 
     const userId = authUser.userId;
-    if (isRateLimited(`sub:${userId}`)) {
-      return NextResponse.json({ error: "Too many subscription requests. Please try again later." }, { status: 429 });
+    const subBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.pushSubscribe,
+      userId,
+      "Too many subscription requests. Please try again later."
+    );
+    if (subBlocked) {
+      return subBlocked;
     }
 
     const body = await req.json();
@@ -99,8 +91,13 @@ export async function DELETE(req: Request) {
     }
 
     const userId = authUser.userId;
-    if (isRateLimited(`unsub:${userId}`)) {
-      return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+    const unsubBlocked = await enforcePolicyRateLimit(
+      RATE_LIMIT_POLICIES.pushSubscribe,
+      userId,
+      "Too many requests. Please try again later."
+    );
+    if (unsubBlocked) {
+      return unsubBlocked;
     }
 
     const body = await req.json().catch(() => ({}));

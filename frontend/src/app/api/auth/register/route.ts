@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { query, hashPassword } from "@/lib/db";
 import { signJwtToken } from "@/lib/jwt";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { enforcePolicyRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rateLimit";
 import { parseAndValidate, registerSchema, normalizeIndianPhone } from "@/lib/validations";
 import { createSession, setSessionCookie, UserRole } from "@/lib/session";
 
@@ -11,10 +11,10 @@ export async function POST(request: Request) {
   const csrfError = await assertCsrfOrigin(request);
   if (csrfError) return csrfError;
 
-  // 1. Rate Limiting Check (Max 5 attempts per 5 minutes)
-  const rateLimit = await checkRateLimit(request, 5, 5 * 60 * 1000);
-  if (!rateLimit.isAllowed && rateLimit.response) {
-    return rateLimit.response;
+  // 1. Rate Limiting Check (Max 5 attempts per 5 minutes, fail-closed)
+  const ipBlocked = await enforcePolicyRateLimit(RATE_LIMIT_POLICIES.authRegister, request);
+  if (ipBlocked) {
+    return ipBlocked;
   }
 
   try {
