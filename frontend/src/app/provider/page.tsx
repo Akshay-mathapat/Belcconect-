@@ -517,18 +517,30 @@ export default function ProviderDashboardPage() {
           </div>
         )}
 
-        {bookings.filter((b) => b.status !== "Completed" && b.status !== "ReviewSubmitted" && (b.status as any) !== "Rejected").length > 0 ? (
+        {(() => {
+          const HIDDEN_RECENT_STATUSES = new Set([
+            "completed",
+            "reviewsubmitted",
+            "rejected",
+            "cancelled",
+            "declined",
+            "expired",
+            "providernoshow",
+            "customernoshow",
+          ]);
+          const recentActiveBookings = [...bookings]
+            .filter((b) => !HIDDEN_RECENT_STATUSES.has(String(b.status || "").toLowerCase()))
+            .sort((a, b) => {
+              const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+              const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+              if (timeA !== timeB) return timeB - timeA;
+              return b.id.localeCompare(a.id);
+            })
+            .slice(0, 4);
+
+          return recentActiveBookings.length > 0 ? (
           <div className="space-y-3">
-            {[...bookings]
-              .filter((b) => b.status !== "Completed" && b.status !== "ReviewSubmitted" && (b.status as any) !== "Rejected")
-              .sort((a, b) => {
-                const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-                const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-                if (timeA !== timeB) return timeB - timeA;
-                return b.id.localeCompare(a.id);
-              })
-              .slice(0, 4)
-              .map((booking) => (
+            {recentActiveBookings.map((booking) => (
               <div
                 key={booking.id}
                 className="rounded-xl border border-border/80 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-card hover:bg-muted/30 transition-all shadow-xs"
@@ -661,7 +673,8 @@ export default function ProviderDashboardPage() {
               <span>{t("serviceProvider.createNewService")}</span>
             </Link>
           </div>
-        )}
+          );
+        })()}
       </motion.div>
 
       {/* ── 3. Services & Today's Schedule Overview Grid ─────────────────────── */}
