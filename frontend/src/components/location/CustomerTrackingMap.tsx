@@ -738,6 +738,7 @@ export default function CustomerTrackingMap({
     if (!providerCoords) return t("location.waitingProvider");
     if (freshnessStatus === "unavailable") return t("location.lastKnown");
     if (!routeAvailable) return t("location.routeUnavailable");
+    if (providerLocationName) return `Near ${providerLocationName} • ${t("location.privacyNotice")}`;
     return t("location.privacyNotice");
   };
 
@@ -809,6 +810,13 @@ export default function CustomerTrackingMap({
       {/* Map Canvas with Floating Overlay when Provider Coords are Absent */}
       <div className="relative w-full h-[320px] sm:h-[400px] bg-slate-900">
         <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+        {providerCoords && providerLocationName && (
+          <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[70%] px-3 py-1.5 rounded-xl bg-slate-900/90 text-white border border-slate-700/80 shadow-lg backdrop-blur-md flex items-center gap-1.5 text-xs font-bold">
+            <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span className="truncate">{providerLocationName}</span>
+          </div>
+        )}
 
         {/* Floating Recenter Map Button */}
         {providerCoords && (

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Navigation, Compass, AlertCircle, Info, Radio, Clock, ExternalLink, ShieldCheck } from "lucide-react";
+import { Navigation, Compass, AlertCircle, Info, Radio, Clock, ExternalLink, ShieldCheck, MapPin } from "lucide-react";
 import { getSocket } from "@/lib/socket";
 import { useTranslation } from "@/lib/i18n";
 import { authFetch } from "@/lib/authFetch";
@@ -81,6 +81,8 @@ export default function ProviderMapView({
   const [etaMins, setEtaMins] = useState<number | null>(null);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [routeAvailable, setRouteAvailable] = useState<boolean>(true);
+  const [destinationAreaName, setDestinationAreaName] = useState<string | null>(null);
+  const lastGeocodedDestRef = useRef<{ lat: number; lng: number } | null>(null);
   
   // Real-Time Pulse Relative Timer & Freshness
   const [lastPingTimestamp, setLastPingTimestamp] = useState<number | null>(null);
@@ -106,6 +108,44 @@ export default function ProviderMapView({
   const [customerLiveCoords, setCustomerLiveCoords] = useState<{ lat: number; lng: number } | null>(
     hasCustomerCoords ? { lat: Number(latitude), lng: Number(longitude) } : null
   );
+
+  // Reverse-geocode destination / customer area for display on map
+  useEffect(() => {
+    const targetLat = customerLiveCoords?.lat ?? (hasCustomerCoords ? Number(latitude) : null);
+    const targetLng = customerLiveCoords?.lng ?? (hasCustomerCoords ? Number(longitude) : null);
+    if (targetLat === null || targetLng === null || !isValidCoord(targetLat, targetLng)) return;
+
+    if (lastGeocodedDestRef.current) {
+      const moved = getDistanceMeters(
+        lastGeocodedDestRef.current.lat,
+        lastGeocodedDestRef.current.lng,
+        targetLat,
+        targetLng
+      );
+      if (moved < 80) return;
+    }
+
+    let isMounted = true;
+    fetch(`/api/location/reverse-geocode?lat=${targetLat}&lng=${targetLng}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !data) return;
+        const area = data.locality
+          ? `${data.locality}, ${data.city || "Belagavi"}`
+          : data.address
+          ? String(data.address).split(",").slice(0, 2).join(",")
+          : null;
+        if (area) {
+          setDestinationAreaName(area);
+          lastGeocodedDestRef.current = { lat: targetLat, lng: targetLng };
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, [customerLiveCoords, hasCustomerCoords, latitude, longitude]);
 
   // 1. Subscribe to Socket.IO Room for Synchronized Event Streaming (with auto-reconnect)
   useEffect(() => {
@@ -605,6 +645,7 @@ export default function ProviderMapView({
             </h3>
             <p className="text-xs text-slate-300 font-medium">
               {distanceKm !== null ? `${distanceKm} km (${etaMins || 0} mins)` : t("location.routeUnavailable")}
+              {destinationAreaName && ` • ${destinationAreaName}`}
               {customerLiveCoords && ` • ${t("location.customerLiveAvailable")}`}
             </p>
           </div>
@@ -628,6 +669,12 @@ export default function ProviderMapView({
         {canShowMap ? (
           <>
             <div ref={mapContainerRef} className="w-full h-full z-0" />
+            {destinationAreaName && (
+              <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[70%] px-3 py-1.5 rounded-xl bg-slate-900/90 text-white border border-slate-700/80 shadow-lg backdrop-blur-md flex items-center gap-1.5 text-xs font-bold">
+                <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span className="truncate">{destinationAreaName}</span>
+              </div>
+            )}
             {(providerCoords || hasCustomerCoords) && (
               <button
                 type="button"
