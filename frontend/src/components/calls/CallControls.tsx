@@ -6,6 +6,8 @@ import { Mic, MicOff, PhoneOff, Volume2, VolumeX, ShieldAlert, X } from "lucide-
 interface CallControlsProps {
   isMuted: boolean;
   onToggleMute: () => void;
+  isSpeakerOn?: boolean;
+  onToggleSpeaker?: () => void;
   onEndCall: () => void;
   callId?: string;
   onReportCall?: (reason: string) => void;
@@ -14,6 +16,8 @@ interface CallControlsProps {
 export default function CallControls({
   isMuted,
   onToggleMute,
+  isSpeakerOn = false,
+  onToggleSpeaker,
   onEndCall,
   callId,
   onReportCall
@@ -66,6 +70,23 @@ export default function CallControls({
       >
         {isMuted ? <MicOff className="w-5 h-5 sm:w-6 sm:h-6" /> : <Mic className="w-5 h-5 sm:w-6 sm:h-6" />}
       </button>
+
+      {/* Speaker / Earpiece Toggle Button */}
+      {onToggleSpeaker && (
+        <button
+          type="button"
+          onClick={onToggleSpeaker}
+          aria-pressed={isSpeakerOn}
+          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-lg ${
+            isSpeakerOn
+              ? "bg-blue-600 text-white hover:bg-blue-700 ring-4 ring-blue-500/25"
+              : "bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700"
+          }`}
+          title={isSpeakerOn ? "Speaker On (tap for Earpiece)" : "Earpiece (tap for Speaker)"}
+        >
+          {isSpeakerOn ? <Volume2 className="w-5 h-5 sm:w-6 sm:h-6" /> : <VolumeX className="w-5 h-5 sm:w-6 sm:h-6" />}
+        </button>
+      )}
 
       {/* End Call Button */}
       <button

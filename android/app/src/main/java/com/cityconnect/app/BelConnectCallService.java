@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.PowerManager;
@@ -121,6 +122,57 @@ public class BelConnectCallService extends Service {
         return START_NOT_STICKY;
     }
 
+    public static boolean setSpeakerEnabled(Context context, boolean enabled) {
+        if (context == null) return false;
+        try {
+            AudioManager am = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                AudioDeviceInfo preferred = null;
+                AudioDeviceInfo fallbackEarpiece = null;
+                for (AudioDeviceInfo dev : am.getAvailableCommunicationDevices()) {
+                    int type = dev.getType();
+                    if (enabled) {
+                        if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                            preferred = dev;
+                            break;
+                        }
+                    } else {
+                        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                                || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                                || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                                || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) {
+                            preferred = dev;
+                            break;
+                        }
+                        if (type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) {
+                            fallbackEarpiece = dev;
+                        }
+                    }
+                }
+                AudioDeviceInfo target = preferred != null ? preferred : fallbackEarpiece;
+                if (target != null) {
+                    boolean ok = am.setCommunicationDevice(target);
+                    Log.i(TAG, "[CALL_AUDIO] setCommunicationDevice(enabled=" + enabled + ", type=" + target.getType() + ")=" + ok);
+                    return ok;
+                }
+                if (!enabled) {
+                    am.clearCommunicationDevice();
+                    return true;
+                }
+            }
+
+            am.setSpeakerphoneOn(enabled);
+            Log.i(TAG, "[CALL_AUDIO] setSpeakerphoneOn(" + enabled + ")");
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "[CALL_AUDIO] Error switching speakerphone(" + enabled + "): " + e.getMessage());
+            return false;
+        }
+    }
+
     private void acquireAudioAndWakeLock() {
         try {
             if (audioManager == null) {
@@ -145,6 +197,8 @@ public class BelConnectCallService extends Service {
                     audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN);
                 }
                 Log.i(TAG, "[CALL_TRACE] Audio focus requested and MODE_IN_COMMUNICATION set.");
+                // Default call audio output to Earpiece (or connected headset) for both sides
+                setSpeakerEnabled(this, false);
             }
         } catch (Exception e) {
             Log.w(TAG, "Error acquiring audio focus: " + e.getMessage());
@@ -168,6 +222,15 @@ public class BelConnectCallService extends Service {
     private void releaseAudioAndWakeLock() {
         try {
             if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        audioManager.clearCommunicationDevice();
+                    } catch (Exception ignored) {}
+                } else {
+                    try {
+                        audioManager.setSpeakerphoneOn(false);
+                    } catch (Exception ignored) {}
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
                     audioManager.abandonAudioFocusRequest(audioFocusRequest);
                     audioFocusRequest = null;

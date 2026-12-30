@@ -902,6 +902,15 @@ public void getDevicePushToken(PluginCall call) {
         return false;
     }
 
+    @PluginMethod
+    public void setSpeakerphone(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        boolean applied = BelConnectCallService.setSpeakerEnabled(getContext(), enabled);
+        JSObject ret = new JSObject();
+        ret.put("enabled", enabled && applied ? true : enabled);
+        call.resolve(ret);
+    }
+
     private boolean tryOpenOemAutostart(Context ctx) {
         Intent[] oemIntents = new Intent[] {
             new Intent().setComponent(new ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),

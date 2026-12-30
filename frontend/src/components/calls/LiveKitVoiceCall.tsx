@@ -188,6 +188,7 @@ function LiveKitVoiceContent({
   const [micPermissionError, setMicPermissionError] = useState<string | null>(null);
   const [remoteAudioSubscribed, setRemoteAudioSubscribed] = useState(false);
   const [waitingTimeout, setWaitingTimeout] = useState(false);
+  const [isSpeakerOn, setIsSpeakerOn] = useState(false);
   const connectTimestampRef = useRef<number>(Date.now());
 
   const isDemo = process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE === "true";
@@ -512,6 +513,19 @@ function LiveKitVoiceContent({
     }
   }, [localParticipant, isMicrophoneEnabled]);
 
+  useEffect(() => {
+    if (roomConnected) {
+      nativeCallBridge.setSpeakerphone(false).catch(() => {});
+      setIsSpeakerOn(false);
+    }
+  }, [roomConnected]);
+
+  const handleToggleSpeaker = useCallback(async () => {
+    const next = !isSpeakerOn;
+    setIsSpeakerOn(next);
+    await nativeCallBridge.setSpeakerphone(next);
+  }, [isSpeakerOn]);
+
   // Determine connection status text and color badge using product wording
   let statusBadgeText = "Connecting audio...";
   let statusBadgeColor = "bg-amber-400 animate-ping";
@@ -663,6 +677,8 @@ function LiveKitVoiceContent({
         <CallControls
           isMuted={!isMicrophoneEnabled}
           onToggleMute={handleToggleMute}
+          isSpeakerOn={isSpeakerOn}
+          onToggleSpeaker={handleToggleSpeaker}
           onEndCall={onEndCall}
           callId={call.id}
         />
