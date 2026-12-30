@@ -515,10 +515,13 @@ function LiveKitVoiceContent({
 
   useEffect(() => {
     if (roomConnected) {
-      nativeCallBridge.setSpeakerphone(false).catch(() => {});
-      setIsSpeakerOn(false);
+      nativeCallBridge.setSpeakerphone(isSpeakerOn).catch(() => {});
+      const t = setTimeout(() => {
+        nativeCallBridge.setSpeakerphone(isSpeakerOn).catch(() => {});
+      }, 600);
+      return () => clearTimeout(t);
     }
-  }, [roomConnected]);
+  }, [roomConnected, remoteAudioSubscribed, isSpeakerOn]);
 
   const handleToggleSpeaker = useCallback(async () => {
     const next = !isSpeakerOn;

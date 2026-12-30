@@ -129,6 +129,16 @@ public class BelConnectCallService extends Service {
             if (am == null) return false;
             am.setMode(AudioManager.MODE_IN_COMMUNICATION);
 
+            if (!enabled) {
+                try {
+                    int currentVol = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+                    int maxVol = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+                    if (maxVol > 0 && currentVol <= 1) {
+                        am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, Math.max(1, (int) Math.round(maxVol * 0.7)), 0);
+                    }
+                } catch (Exception ignored) {}
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 AudioDeviceInfo preferred = null;
                 AudioDeviceInfo fallbackEarpiece = null;
@@ -140,10 +150,10 @@ public class BelConnectCallService extends Service {
                             break;
                         }
                     } else {
-                        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                                || type == AudioDeviceInfo.TYPE_BLE_HEADSET
-                                || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
-                                || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) {
+                        if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                                || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                                || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                                || type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
                             preferred = dev;
                             break;
                         }
@@ -155,12 +165,12 @@ public class BelConnectCallService extends Service {
                 AudioDeviceInfo target = preferred != null ? preferred : fallbackEarpiece;
                 if (target != null) {
                     boolean ok = am.setCommunicationDevice(target);
+                    try { am.setSpeakerphoneOn(enabled); } catch (Exception ignored) {}
                     Log.i(TAG, "[CALL_AUDIO] setCommunicationDevice(enabled=" + enabled + ", type=" + target.getType() + ")=" + ok);
                     return ok;
                 }
                 if (!enabled) {
                     am.clearCommunicationDevice();
-                    return true;
                 }
             }
 
