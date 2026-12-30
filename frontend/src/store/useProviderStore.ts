@@ -4,6 +4,7 @@ import { authFetch, getClientToken } from "@/lib/authFetch";
 import { ProviderLocation } from "@/lib/providerLocationPlugin";
 import { ensureLocationBeforeAction } from "@/lib/locationGate";
 import { bookingAlertManager } from "@/lib/bookingAlertManager";
+import { getSocket } from "@/lib/socket";
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
@@ -374,6 +375,13 @@ export const useProviderStore = create<ProviderStoreState>()(
               if (Capacitor.isNativePlatform() && ProviderLocationPlugin && ["Completed", "Cancelled", "Rejected"].includes(status)) {
                 ProviderLocationPlugin.stopTracking({ bookingId: id }).catch(() => {});
               }
+
+              try {
+                getSocket()?.emit("booking:status_update", {
+                  bookingId: data.booking.id || id,
+                  status
+                });
+              } catch {}
 
               try {
                 const bc = new BroadcastChannel("cityconnect-bookings-sync");

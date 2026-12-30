@@ -30,6 +30,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore, BookingItem, getStoredUserId, getStoredAuthToken } from "@/store/useAuthStore";
 import { authFetch } from "@/lib/authFetch";
+import { getSocket } from "@/lib/socket";
 import { useTranslation } from "@/lib/i18n";
 import { LanguageSelector } from "@/components/common/LanguageSelector";
 import CallButton from "@/components/calls/CallButton";
@@ -130,7 +131,7 @@ export default function AccountPage() {
       fetchUserAddresses().catch(() => {});
     }
 
-    // Realtime updates handled via BroadcastChannel syncChannel (5s polling removed)
+    // Realtime updates via BroadcastChannel, Socket.IO, focus/visibility, and active-booking fallback polling
     let syncChannel: BroadcastChannel | null = null;
     try {
       syncChannel = new BroadcastChannel("cityconnect-bookings-sync");
@@ -141,7 +142,36 @@ export default function AccountPage() {
       };
     } catch {}
 
+    const socket = getSocket();
+    const handleSocketBookingUpdate = () => {
+      fetchUserBookings().catch(() => {});
+    };
+    socket?.on("booking:status_updated", handleSocketBookingUpdate);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        fetchUserBookings().catch(() => {});
+      }
+    };
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    const pollInterval = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const latestBookings = useAuthStore.getState().currentUser?.bookings || [];
+      const hasActive = latestBookings.some((b) =>
+        ["Requested", "Accepted", "OnTheWay", "Arrived", "Started"].includes(String(b.status || ""))
+      );
+      if (hasActive) {
+        fetchUserBookings().catch(() => {});
+      }
+    }, 5000);
+
     return () => {
+      clearInterval(pollInterval);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      socket?.off("booking:status_updated", handleSocketBookingUpdate);
       if (syncChannel) {
         try { syncChannel.close(); } catch {}
       }

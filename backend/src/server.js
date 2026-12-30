@@ -693,26 +693,32 @@ if (targetRooms.length > 0) {
         return;
       }
 
+      const emitBookingStatusUpdate = (statusValue) => {
+        const payload = {
+          bookingId,
+          status: statusValue,
+          timestamp: Date.now()
+        };
+        const bookingRoom = `booking:${bookingId}`;
+        io.to(bookingRoom).emit("booking:status_updated", payload);
+        if (booking.customer_id) {
+          io.to(`user:${booking.customer_id}`).emit("booking:status_updated", payload);
+        }
+        if (booking.provider_id) {
+          io.to(`user:${booking.provider_id}`).emit("booking:status_updated", payload);
+        }
+      };
+
       // Verify that DB status matches requested status (ensuring REST API PATCH succeeded first)
       if (booking.status !== requestedStatus) {
         console.warn(`[Status Auth] Status mismatch for booking ${bookingId}: DB is '${booking.status}', claimed is '${requestedStatus}'`);
         // Broadcast the actual DB status so clients sync with source of truth
-        const bookingRoom = `booking:${bookingId}`;
-        io.to(bookingRoom).emit("booking:status_updated", {
-          bookingId,
-          status: booking.status,
-          timestamp: Date.now()
-        });
+        emitBookingStatusUpdate(booking.status);
         return;
       }
 
-      const bookingRoom = `booking:${bookingId}`;
       console.log(`[Status Broadcast] Verified DB status for booking ${bookingId}: ${booking.status}`);
-      io.to(bookingRoom).emit("booking:status_updated", {
-        bookingId,
-        status: booking.status,
-        timestamp: Date.now()
-      });
+      emitBookingStatusUpdate(booking.status);
     } catch (err) {
       console.error("[Status Auth] Error verifying booking status update:", err);
     }
