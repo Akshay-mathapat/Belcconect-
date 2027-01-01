@@ -151,6 +151,27 @@ io.use(
   })
 );
 
+const socketRateMap = new Map();
+function checkSocketRateLimit(key, maxEvents, windowMs) {
+  const now = Date.now();
+  let entry = socketRateMap.get(key);
+  if (!entry || now >= entry.expireAt) {
+    if (socketRateMap.size > 5000) {
+      for (const [k, v] of socketRateMap.entries()) {
+        if (now >= v.expireAt) socketRateMap.delete(k);
+      }
+    }
+    entry = { count: 1, expireAt: now + windowMs };
+    socketRateMap.set(key, entry);
+    return { allowed: true, retryAfter: 0 };
+  }
+  entry.count += 1;
+  if (entry.count > maxEvents) {
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil((entry.expireAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfter: 0 };
+}
+
 // Periodic Sweep: Disconnect live sockets whose parent session was revoked or expired (default 30s)
 const sweepInstance = startRevocationSweepInterval({
   io,
@@ -447,6 +468,12 @@ if (targetRooms.length > 0) {
   // Client-initiated call invite relay (dual redundancy with /api/signal)
   const handleClientCallInitiate = async (event, data) => {
     if (!data) return;
+    const rl = checkSocketRateLimit(`call_init:${userId}`, 5, 60_000);
+    if (!rl.allowed) {
+      console.warn(`[SECURITY_RATE_LIMIT] event=SOCKET_CALL_SPAM userId=${userId} retryAfter=${rl.retryAfter}`);
+      socket.emit("error", { code: "RATE_LIMIT_EXCEEDED", message: "Too many call attempts. Please wait.", retryAfter: rl.retryAfter });
+      return;
+    }
     const rawCall = data.call || {};
     const callId = rawCall.id || data.callId;
     if (!callId) return;
@@ -543,6 +570,10 @@ if (targetRooms.length > 0) {
   // Provider Live GPS Location Handler
   socket.on("provider:location:update", async (data) => {
     if (!data || !data.bookingId) return;
+    const rl = checkSocketRateLimit(`loc_prov:${userId}`, 120, 60_000);
+    if (!rl.allowed) {
+      return;
+    }
     const bookingId = data.bookingId;
 
     if (!isValidCoordinate(data.latitude, data.longitude)) {
@@ -607,6 +638,10 @@ if (targetRooms.length > 0) {
   // Customer Live GPS Location Handler
   socket.on("customer:location:update", async (data) => {
     if (!data || !data.bookingId) return;
+    const rl = checkSocketRateLimit(`loc_cust:${userId}`, 120, 60_000);
+    if (!rl.allowed) {
+      return;
+    }
     const bookingId = data.bookingId;
 
     if (!isValidCoordinate(data.latitude, data.longitude)) {
@@ -670,6 +705,11 @@ if (targetRooms.length > 0) {
 
   socket.on("booking:status_update", async (data) => {
     if (!data || !data.bookingId || !data.status) return;
+    const rl = checkSocketRateLimit(`booking_status:${userId}`, 30, 60_000);
+    if (!rl.allowed) {
+      socket.emit("error", { code: "RATE_LIMIT_EXCEEDED", message: "Too many status updates.", retryAfter: rl.retryAfter });
+      return;
+    }
     const bookingId = data.bookingId;
     const requestedStatus = data.status;
 
@@ -792,6 +832,12 @@ function formatMessage(row) {
 
   socket.on("chat:send_message", async (data) => {
     if (!data || !data.conversationId) return;
+    const rl = checkSocketRateLimit(`chat_msg:${userId}`, 60, 60_000);
+    if (!rl.allowed) {
+      console.warn(`[SECURITY_RATE_LIMIT] event=SOCKET_CHAT_SPAM userId=${userId} retryAfter=${rl.retryAfter}`);
+      socket.emit("chat:error", { code: "RATE_LIMIT_EXCEEDED", error: "Too many messages. Please slow down.", retryAfter: rl.retryAfter });
+      return;
+    }
     try {
       const { conversationId, body, mediaUrl, locationUrl, latitude, longitude, messageType } = data;
 
