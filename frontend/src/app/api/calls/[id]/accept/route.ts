@@ -36,12 +36,12 @@ export async function POST(
 
     // Idempotent recovery if already ACCEPTED or CONNECTED by this receiver
     if (call.status === "ACCEPTED" || call.status === "CONNECTED") {
-      const roomKey = call.bookingId || call.id;
+      const roomKey = call.id;
       const [callerLiveKit, receiverLiveKit] = await Promise.all([
         generateLiveKitToken(roomKey, call.callerId),
         generateLiveKitToken(roomKey, call.receiverId)
       ]);
-      const currentLiveKit = authUser.userId === call.callerId ? callerLiveKit : receiverLiveKit;
+      const currentLiveKit = receiverLiveKit;
 
       // Ensure caller and receiver get signals even on idempotent re-accept
       Promise.all([
@@ -81,7 +81,7 @@ export async function POST(
     }
 
     const updatedCall = acceptResult.call;
-    const roomKey = updatedCall.bookingId || updatedCall.id;
+    const roomKey = updatedCall.id;
 
     const [callerLiveKit, receiverLiveKit] = await Promise.all([
       generateLiveKitToken(roomKey, updatedCall.callerId),

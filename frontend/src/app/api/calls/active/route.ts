@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     let livekit = null;
     if (call.status === "ACCEPTED" || call.status === "CONNECTED") {
       try {
-        livekit = await generateLiveKitToken(call.bookingId || call.id, userId);
+        livekit = await generateLiveKitToken(call.id, userId);
       } catch (tokenErr) {
         console.warn("[active/route] Failed to generate LiveKit token for user:", tokenErr);
       }
@@ -33,6 +33,7 @@ export async function GET(request: Request) {
       livekit
     });
   } catch (error: any) {
-    return NextResponse.json({ activeCall: null, call: null });
+    console.error("[active/route] Temporary error fetching active call:", error?.message || error);
+    return NextResponse.json({ error: "Temporary call status error" }, { status: 503 });
   }
 }

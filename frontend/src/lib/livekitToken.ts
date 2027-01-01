@@ -1,4 +1,4 @@
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
 
 export interface LiveKitSessionDetails {
   serverUrl: string;
@@ -7,9 +7,9 @@ export interface LiveKitSessionDetails {
   identity: string;
 }
 
-export function generateLiveKitRoomName(bookingId: string): string {
-  const sanitized = (bookingId || "default").replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `cityconnect-booking-${sanitized}`;
+export function generateLiveKitRoomName(callId: string): string {
+  const sanitized = (callId || "default").replace(/[^a-zA-Z0-9_-]/g, "_");
+  return `cityconnect-call-${sanitized}`;
 }
 
 export function isPlaceholderSecret(secret?: string): boolean {
@@ -17,11 +17,7 @@ export function isPlaceholderSecret(secret?: string): boolean {
   return secret.includes("•") || secret.includes("\u2022") || secret.startsWith("YOUR_") || secret.includes("bullet");
 }
 
-export async function generateLiveKitToken(
-  bookingId: string,
-  userId: string,
-  userName?: string
-): Promise<LiveKitSessionDetails> {
+function getLiveKitConfig(): { apiKey: string; apiSecret: string; serverUrl: string } {
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
   const serverUrl = process.env.LIVEKIT_URL;
@@ -38,7 +34,17 @@ export async function generateLiveKitToken(
     throw new Error("[LIVEKIT_CONFIG_ERROR] LIVEKIT_API_SECRET contains placeholder bullet characters.");
   }
 
-  const roomName = generateLiveKitRoomName(bookingId);
+  return { apiKey, apiSecret, serverUrl };
+}
+
+export async function generateLiveKitToken(
+  callId: string,
+  userId: string,
+  userName?: string
+): Promise<LiveKitSessionDetails> {
+  const { apiKey, apiSecret, serverUrl } = getLiveKitConfig();
+
+  const roomName = generateLiveKitRoomName(callId);
   const identity = userId;
 
   const at = new AccessToken(apiKey, apiSecret, {
@@ -63,4 +69,20 @@ export async function generateLiveKitToken(
     roomName,
     identity
   };
+}
+
+/**
+ * Best-effort LiveKit room cleanup after call termination so stale rooms/participants
+ * cannot linger. Never throws so call-end responses remain fast.
+ */
+export async function deleteLiveKitRoom(callId: string): Promise<void> {
+  if (!callId) return;
+  try {
+    const { apiKey, apiSecret, serverUrl } = getLiveKitConfig();
+    const httpUrl = serverUrl.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
+    const client = new RoomServiceClient(httpUrl, apiKey, apiSecret);
+    await client.deleteRoom(generateLiveKitRoomName(callId));
+  } catch {
+    // Room may already be closed or never created; ignore cleanup errors.
+  }
 }

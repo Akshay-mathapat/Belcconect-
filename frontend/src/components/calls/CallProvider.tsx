@@ -273,34 +273,52 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     showCallEndedNotice(message);
   }, [clearOutgoingTimeout, clearIncomingTimeout, showCallEndedNotice]);
 
-  // ─── LiveKit token fetch (fallback only) ──────────────────────────────────
   // ─── LiveKit token fetch (Recovery & manual retry) ──────────────────────────
-  const fetchMyLiveKitToken = useCallback((bookingId: string) => {
-    if (!currentUserIdRef.current || !bookingId) return;
+  const fetchMyLiveKitToken = useCallback(async (callId: string, forceRefresh = false): Promise<LiveKitCredentials | null> => {
+    const uid = currentUserIdRef.current;
+    if (!uid || !callId) return null;
     const currentCreds = livekitCredentialsRef.current;
-    if (currentCreds && currentCreds.roomName && fetchingTokenForRef.current === bookingId) return;
-    fetchingTokenForRef.current = bookingId;
+    if (!forceRefresh && currentCreds && currentCreds.roomName && fetchingTokenForRef.current === callId) {
+      return currentCreds;
+    }
+    fetchingTokenForRef.current = callId;
 
-    fetch("/api/livekit/token", {
-      method: "POST",
-      headers: getHeaders(),
-      body: JSON.stringify({ bookingId })
-    })
-      .then(r => r.json())
-      .then(d => {
-        if (d.participantToken && d.serverUrl && d.roomName) {
-          // Latch credentials: only set if credentials not present or roomName changed
-          if (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== d.roomName) {
-            setLivekitCredentials({ serverUrl: d.serverUrl, participantToken: d.participantToken, roomName: d.roomName });
-          }
-        } else {
-          fetchingTokenForRef.current = null;
-        }
-      })
-      .catch(err => {
-        console.error("[LIVEKIT_ERROR] Failed to fetch token:", err);
-        fetchingTokenForRef.current = null;
+    try {
+      const r = await authFetch("/api/livekit/token", {
+        method: "POST",
+        headers: getHeaders(),
+        body: JSON.stringify({ callId })
       });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.participantToken && d.serverUrl && d.roomName) {
+        if (d.identity && d.identity !== uid) {
+          console.error("[LIVEKIT_SECURITY] Rejected mismatched LiveKit identity from token endpoint.");
+          fetchingTokenForRef.current = null;
+          return null;
+        }
+        const nextCreds: LiveKitCredentials = {
+          serverUrl: d.serverUrl,
+          participantToken: d.participantToken,
+          roomName: d.roomName,
+          identity: d.identity
+        };
+        if (
+          forceRefresh ||
+          !livekitCredentialsRef.current ||
+          livekitCredentialsRef.current.roomName !== d.roomName ||
+          livekitCredentialsRef.current.participantToken !== d.participantToken
+        ) {
+          setLivekitCredentials(nextCreds);
+        }
+        return nextCreds;
+      }
+      fetchingTokenForRef.current = null;
+      return null;
+    } catch (err) {
+      console.error("[LIVEKIT_ERROR] Failed to fetch token:", err);
+      fetchingTokenForRef.current = null;
+      return null;
+    }
   }, [getHeaders]);
 
   // ─── Signal payload handler ───────────────────────────────────────────────
@@ -417,12 +435,18 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           setActiveCall(call);
           setCallState("ACTIVE");
 
-          if (livekit && livekit.participantToken && livekit.roomName) {
+          const tokenMatchesMe = Boolean(
+            livekit &&
+            livekit.participantToken &&
+            livekit.roomName &&
+            (!livekit.identity || livekit.identity === currentUserIdRef.current)
+          );
+          if (tokenMatchesMe) {
             if (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== livekit.roomName) {
               setLivekitCredentials(livekit);
             }
-          } else if (!livekitCredentialsRef.current && call.bookingId) {
-            fetchMyLiveKitToken(call.bookingId);
+          } else if (call.id) {
+            void fetchMyLiveKitToken(call.id, Boolean(livekit?.identity && livekit.identity !== currentUserIdRef.current));
           }
         }
       } else if (
@@ -683,10 +707,10 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             if (res.ok && data.success) {
               setActiveCall(data.call);
               setCallState("ACTIVE");
-              if (data.livekit) {
+              if (data.livekit && (!data.livekit.identity || data.livekit.identity === currentUserIdRef.current)) {
                 setLivekitCredentials(data.livekit);
-              } else if (data.call.bookingId) {
-                fetchMyLiveKitToken(data.call.bookingId);
+              } else if (data.call?.id) {
+                void fetchMyLiveKitToken(data.call.id);
               }
             } else {
               console.warn("[CALL] Failed to auto-accept call from Web Push:", data.error);
@@ -794,8 +818,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
               console.log(`[CALL_TRACE] Step 7: ActiveCall mounted (idempotent recovery: callId=${existingCall.id}, callState=ACTIVE, bookingId=${existingCall.bookingId || "none"})`);
               setActiveCall(existingCall);
               setCallState("ACTIVE");
-              if (existingCall.bookingId) {
-                await fetchMyLiveKitToken(existingCall.bookingId);
+              if (existingCall.id) {
+                await fetchMyLiveKitToken(existingCall.id, true);
               }
               // Step 6: Clear pending action and dismiss native notification
               await nativeCallBridge.clearPendingCallAction();
@@ -828,14 +852,14 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           console.log(`[CALL_TRACE] Step 7: ActiveCall mounted (callId=${data.call?.id}, callState=ACTIVE, roomName=${data.livekit?.roomName || data.call?.bookingId || "none"})`);
           setActiveCall(data.call);
           setCallState("ACTIVE");
-          if (data.livekit) {
+          if (data.livekit && (!data.livekit.identity || data.livekit.identity === currentUserIdRef.current)) {
             setLivekitCredentials(data.livekit);
-          } else if (data.call?.bookingId) {
-            fetchMyLiveKitToken(data.call.bookingId);
+          } else if (data.call?.id) {
+            void fetchMyLiveKitToken(data.call.id);
           }
 
           if (socketRef.current && socketConnectedRef.current) {
-            socketRef.current.emit("call:accept", { call: data.call, livekit: data.livekit });
+            socketRef.current.emit("call:accept", { call: data.call });
           }
 
           // Step 6: ONLY THEN clear the pending action and dismiss the native notification
@@ -1157,12 +1181,12 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
               setActiveCall(call); setCallState("ACTIVE");
               
               // CRITICAL BUG FIX 23: Ignore token replacement if room is already active
-              if (data.livekit) {
+              if (data.livekit && (!data.livekit.identity || data.livekit.identity === currentUserIdRef.current)) {
                 if (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== data.livekit.roomName) {
                   setLivekitCredentials(data.livekit);
                 }
-              } else if (!livekitCredentialsRef.current && call.bookingId) {
-                fetchMyLiveKitToken(call.bookingId);
+              } else if (!livekitCredentialsRef.current && call.id) {
+                void fetchMyLiveKitToken(call.id);
               }
             }
           } else if (["REJECTED","ENDED","CANCELLED","COMPLETED","BUSY","MISSED"].includes(call.status)) {
@@ -1443,21 +1467,21 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       if (res.ok && data.success) {
         setActiveCall(data.call);
         setCallState("ACTIVE");
-        if (data.livekit) {
+        if (data.livekit && (!data.livekit.identity || data.livekit.identity === currentUserIdRef.current)) {
           if (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== data.livekit.roomName) {
             setLivekitCredentials(data.livekit);
           }
-        } else if (data.call.bookingId && !livekitCredentialsRef.current) {
-          fetchMyLiveKitToken(data.call.bookingId);
+        } else if (data.call?.id && !livekitCredentialsRef.current) {
+          void fetchMyLiveKitToken(data.call.id);
         }
 
         if (socketRef.current && socketConnectedRef.current) {
-          socketRef.current.emit("call:accept", { call: data.call, livekit: data.livekit });
+          socketRef.current.emit("call:accept", { call: data.call });
         }
 
         try {
           const bc = new BroadcastChannel("cityconnect-calls-global-sync");
-          bc.postMessage({ type: "call:accept", call: data.call, livekit: data.livekit });
+          bc.postMessage({ type: "call:accept", call: data.call });
           bc.close();
         } catch {}
       } else {
@@ -1652,6 +1676,9 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             livekit={livekitCredentials}
             currentUserId={currentUserId}
             onEndCall={endCall}
+            onRequestFreshToken={
+              activeCall?.id ? () => fetchMyLiveKitToken(activeCall.id, true) : undefined
+            }
             prewarmOnly={callState === "OUTGOING"}
           />
         )}

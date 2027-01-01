@@ -907,7 +907,8 @@ public void getDevicePushToken(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         boolean applied = BelConnectCallService.setSpeakerEnabled(getContext(), enabled);
         JSObject ret = new JSObject();
-        ret.put("enabled", enabled && applied ? true : enabled);
+        ret.put("success", applied);
+        ret.put("enabled", applied ? enabled : BelConnectCallService.isSpeakerCurrentlyEnabled());
         call.resolve(ret);
     }
 

@@ -1,10 +1,13 @@
 import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { getCallById } from "@/lib/calls";
 import { getAuthenticatedUser } from "@/lib/jwt";
 import { generateLiveKitToken } from "@/lib/livekitToken";
 
 export const runtime = "nodejs";
+
+const ACTIVE_MEDIA_STATUSES = new Set(["ACCEPTED", "CONNECTED"]);
 
 export async function POST(request: Request) {
   const csrfError = await assertCsrfOrigin(request);
@@ -20,43 +23,59 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const { bookingId } = body;
+    const cleanCallId = typeof body?.callId === "string" ? body.callId.trim() : "";
+    const cleanBookingId = typeof body?.bookingId === "string" ? body.bookingId.trim() : "";
 
-    const cleanBookingId = typeof bookingId === "string" ? bookingId.trim() : "";
-    if (!cleanBookingId) {
-      return NextResponse.json({ error: "bookingId is required" }, { status: 400 });
+    if (!cleanCallId && !cleanBookingId) {
+      return NextResponse.json({ error: "callId is required" }, { status: 400 });
     }
 
-    // Lookup booking from PostgreSQL database
-    const bookingRes = await query(
-      `SELECT id, customer_id, provider_id, status FROM bookings WHERE id = $1 LIMIT 1`,
-      [cleanBookingId]
-    );
+    let call = cleanCallId ? await getCallById(cleanCallId) : null;
 
-    if (bookingRes.rows.length === 0) {
-      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+    // Backward-compatible lookup by bookingId: only resolve an active call involving this user
+    if (!call && cleanBookingId) {
+      const res = await query(
+        `SELECT id FROM calls
+         WHERE booking_id = $1
+           AND (caller_id = $2 OR receiver_id = $2)
+           AND status IN ('ACCEPTED', 'CONNECTED')
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [cleanBookingId, authUser.userId]
+      );
+      if (res.rows.length > 0) {
+        call = await getCallById(res.rows[0].id);
+      }
     }
 
-    const booking = bookingRes.rows[0];
+    if (!call) {
+      return NextResponse.json({ error: "Active call not found" }, { status: 404 });
+    }
 
-    // Authorization Check: Must be customer or provider of this booking
-    const isCustomer = authUser.userId === booking.customer_id;
-    const isProvider = authUser.userId === booking.provider_id;
-
-    if (!isCustomer && !isProvider) {
+    const isParticipant = authUser.userId === call.callerId || authUser.userId === call.receiverId;
+    if (!isParticipant) {
       return NextResponse.json(
-        { error: "Forbidden: You are not authorized to join call for this booking" },
+        { error: "Forbidden: You are not authorized to join this call" },
         { status: 403 }
       );
     }
 
-    const session = await generateLiveKitToken(cleanBookingId, authUser.userId);
+    if (!ACTIVE_MEDIA_STATUSES.has(call.status)) {
+      return NextResponse.json(
+        { error: `Call is not active (status: ${call.status})`, status: call.status },
+        { status: 409 }
+      );
+    }
+
+    const session = await generateLiveKitToken(call.id, authUser.userId);
 
     return NextResponse.json({
       success: true,
+      callId: call.id,
       serverUrl: session.serverUrl,
       participantToken: session.participantToken,
-      roomName: session.roomName
+      roomName: session.roomName,
+      identity: session.identity
     });
   } catch (error: any) {
     console.error("[LiveKit Token API] Error generating token:", error);

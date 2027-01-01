@@ -277,7 +277,7 @@ export async function POST(request: Request) {
     if (existingCall) {
       let existingLivekit = null;
       if (existingCall.status === "ACCEPTED" || existingCall.status === "CONNECTED") {
-        existingLivekit = await generateLiveKitToken(bookingId, actualCallerId).catch(() => null);
+        existingLivekit = await generateLiveKitToken(existingCall.id, actualCallerId).catch(() => null);
       }
       return NextResponse.json({
         success: true,

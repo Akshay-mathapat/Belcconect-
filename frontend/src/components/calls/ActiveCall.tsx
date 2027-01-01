@@ -8,6 +8,7 @@ interface ActiveCallProps {
   livekit: LiveKitCredentials | null;
   currentUserId: string;
   onEndCall: () => void;
+  onRequestFreshToken?: () => Promise<LiveKitCredentials | null>;
   prewarmOnly?: boolean;
 }
 
@@ -16,6 +17,7 @@ export default function ActiveCall({
   livekit,
   currentUserId,
   onEndCall,
+  onRequestFreshToken,
   prewarmOnly = false
 }: ActiveCallProps) {
   return (
@@ -24,6 +26,7 @@ export default function ActiveCall({
       livekit={livekit}
       currentUserId={currentUserId}
       onEndCall={onEndCall}
+      onRequestFreshToken={onRequestFreshToken}
       prewarmOnly={prewarmOnly}
     />
   );

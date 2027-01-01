@@ -1,6 +1,7 @@
 import { assertCsrfOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 import { getCallById, updateCallStatus, type CallEndReason, type CallParticipantRole } from "@/lib/calls";
+import { deleteLiveKitRoom } from "@/lib/livekitToken";
 import { sendCallSignal } from "@/lib/socketSignaling";
 import { callSignaling } from "@/lib/callSignaling";
 import { getAuthenticatedUser } from "@/lib/jwt";
@@ -90,6 +91,7 @@ const endedByName =
       return NextResponse.json({ error: "Failed to end call" }, { status: 500 });
     }
     console.log(`[CALL-END] DB terminal update success callId=${callId} status=${newStatus} reason=${reason}`);
+    void deleteLiveKitRoom(updatedCall.id);
 
     const endedAt = updatedCall.endedAt || new Date().toISOString();
     await sendCallSignal({

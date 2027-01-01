@@ -436,8 +436,11 @@ if (targetRooms.length > 0) {
       `[CALL_ACCEPT] forwarding call:accept callId=${callId} from authorized user=${userId}`
     );
 
+    // Never relay client-supplied LiveKit credentials between participants;
+    // each user receives their own server-signed token via /api/signal or /api/livekit/token.
+    const { livekit: _ignoredClientToken, ...safeData } = data;
     const payload = {
-      ...data,
+      ...safeData,
 
       type: "call:accept",
 

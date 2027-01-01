@@ -42,7 +42,7 @@ interface BelConnectCallPluginInterface {
   setAuthCredentials(options: { token: string; apiUrl?: string }): Promise<{ success: boolean }>;
   startActiveCallService(options: { callId: string; peerName?: string; serviceName?: string }): Promise<{ started: boolean }>;
   stopActiveCallService(): Promise<{ stopped: boolean }>;
-  setSpeakerphone(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  setSpeakerphone(options: { enabled: boolean }): Promise<{ enabled: boolean; success?: boolean }>;
   showIncomingCallNotification(options: {
     callId: string;
     callerName?: string;
@@ -290,8 +290,8 @@ console.log(
   async setSpeakerphone(enabled: boolean): Promise<boolean> {
     if (!this.isNative()) return false;
     try {
-      await BelConnectCall.setSpeakerphone({ enabled });
-      return true;
+      const res = await BelConnectCall.setSpeakerphone({ enabled });
+      return res?.success !== false;
     } catch (err) {
       console.warn("[nativeCallBridge] setSpeakerphone failed:", err);
       return false;

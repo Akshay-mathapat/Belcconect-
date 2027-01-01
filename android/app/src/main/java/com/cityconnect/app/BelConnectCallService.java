@@ -28,6 +28,7 @@ public class BelConnectCallService extends Service {
 
     private static volatile boolean isRunning = false;
     private static volatile String activeServiceCallId = null;
+    private static volatile boolean currentSpeakerEnabled = false;
     private String callId;
     private String peerName;
     private String serviceName;
@@ -45,8 +46,19 @@ public class BelConnectCallService extends Service {
         return activeServiceCallId;
     }
 
+    public static boolean isSpeakerCurrentlyEnabled() {
+        return currentSpeakerEnabled;
+    }
+
     public static void start(Context context, String callId, String peerName, String serviceName) {
         if (context == null) return;
+        if (isRunning && callId != null && callId.equals(activeServiceCallId)) {
+            Log.i(TAG, "BelConnectCallService already running for callId=" + callId + "; skipping duplicate start.");
+            return;
+        }
+        if (callId != null && !callId.equals(activeServiceCallId)) {
+            currentSpeakerEnabled = false;
+        }
         activeServiceCallId = callId;
         try {
             Intent intent = new Intent(context, BelConnectCallService.class);
@@ -166,6 +178,9 @@ public class BelConnectCallService extends Service {
                 if (target != null) {
                     boolean ok = am.setCommunicationDevice(target);
                     try { am.setSpeakerphoneOn(enabled); } catch (Exception ignored) {}
+                    if (ok) {
+                        currentSpeakerEnabled = enabled;
+                    }
                     Log.i(TAG, "[CALL_AUDIO] setCommunicationDevice(enabled=" + enabled + ", type=" + target.getType() + ")=" + ok);
                     return ok;
                 }
@@ -175,6 +190,7 @@ public class BelConnectCallService extends Service {
             }
 
             am.setSpeakerphoneOn(enabled);
+            currentSpeakerEnabled = enabled;
             Log.i(TAG, "[CALL_AUDIO] setSpeakerphoneOn(" + enabled + ")");
             return true;
         } catch (Exception e) {
@@ -207,8 +223,8 @@ public class BelConnectCallService extends Service {
                     audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN);
                 }
                 Log.i(TAG, "[CALL_TRACE] Audio focus requested and MODE_IN_COMMUNICATION set.");
-                // Default call audio output to Earpiece (or connected headset) for both sides
-                setSpeakerEnabled(this, false);
+                // Apply current route preference (defaults to Earpiece / connected headset for new calls)
+                setSpeakerEnabled(this, currentSpeakerEnabled);
             }
         } catch (Exception e) {
             Log.w(TAG, "Error acquiring audio focus: " + e.getMessage());
@@ -280,6 +296,7 @@ public class BelConnectCallService extends Service {
         super.onDestroy();
         isRunning = false;
         activeServiceCallId = null;
+        currentSpeakerEnabled = false;
         callStartTime = 0;
         releaseAudioAndWakeLock();
     }
