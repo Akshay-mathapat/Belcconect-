@@ -28,7 +28,7 @@ export async function GET(
 
     let livekit = null;
     if (call.status === "ACCEPTED" || call.status === "CONNECTED") {
-      livekit = await generateLiveKitToken(call.bookingId || call.id, userId);
+      livekit = await generateLiveKitToken(call.id, userId);
     }
 
     return NextResponse.json({

@@ -428,6 +428,19 @@ if (targetRooms.length > 0) {
       return;
     }
 
+    // Only the authorized receiver can emit call:accept, and only when PostgreSQL confirms ACCEPTED/CONNECTED
+    if (userId !== authorizedCall.receiver_id) {
+      console.warn(`[Call Auth] Non-receiver call:accept rejected for user=${userId} callId=${callId}`);
+      return;
+    }
+
+    if (authorizedCall.status !== "ACCEPTED" && authorizedCall.status !== "CONNECTED") {
+      console.warn(
+        `[CALL_ACCEPT] Stale or unaccepted call:accept rejected callId=${callId} dbStatus=${authorizedCall.status}`
+      );
+      return;
+    }
+
     // Participant identities are authoritative from PostgreSQL.
     const callerId = authorizedCall.caller_id;
     const receiverId = authorizedCall.receiver_id;

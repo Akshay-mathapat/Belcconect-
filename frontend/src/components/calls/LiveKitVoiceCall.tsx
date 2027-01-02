@@ -13,6 +13,7 @@ import {
 import {
   ConnectionState,
   ConnectionQuality,
+  DisconnectReason,
   RoomEvent,
   RemoteTrack,
   RemoteTrackPublication,
@@ -20,12 +21,24 @@ import {
   type RoomOptions,
 } from "livekit-client";
 import { motion } from "framer-motion";
-import { ShieldCheck, Volume2, Mic, RefreshCw, AlertCircle, PhoneOff, Loader2 } from "lucide-react";
+import { ShieldCheck, Volume2, Mic, RefreshCw, AlertCircle, PhoneOff, Loader2, ArrowRightLeft } from "lucide-react";
 import { CallRecord } from "@/lib/calls";
 import CallTimer from "./CallTimer";
 import CallControls from "./CallControls";
 import { callAudioManager } from "@/lib/callAudioManager";
-import { collectCallAudioStats, type CallAudioHealthStats } from "@/lib/callDiagnostics";
+import {
+  collectCallAudioStats,
+  type CallAudioHealthStats,
+  type CallAudioSampleSnapshot,
+} from "@/lib/callDiagnostics";
+import {
+  forceTakeOverCallMediaOwnership,
+  isCallMediaOwnedByAnotherTab,
+  releaseCallMediaOwnership,
+  renewCallMediaOwnership,
+  subscribeToCallMediaOwnership,
+  tryAcquireCallMediaOwnership,
+} from "@/lib/callMediaOwnership";
 import { App } from "@capacitor/app";
 import { nativeCallBridge } from "@/lib/nativeCallBridge";
 import "@livekit/components-styles";
@@ -188,6 +201,9 @@ function LiveKitVoiceContent({
   onSetSpeakerOn,
   isRecoveringSession,
   onResetRecoveryCount,
+  mediaConnectedAtMs,
+  onLatchMediaConnectedAt,
+  onRetryAudio,
 }: {
   call: CallRecord;
   currentUserId: string;
@@ -199,6 +215,9 @@ function LiveKitVoiceContent({
   onSetSpeakerOn: (enabled: boolean) => void;
   isRecoveringSession: boolean;
   onResetRecoveryCount: () => void;
+  mediaConnectedAtMs: number | null;
+  onLatchMediaConnectedAt: () => void;
+  onRetryAudio: () => void;
 }) {
   const room = useRoomContext();
   const connectionState = useConnectionState();
@@ -210,12 +229,13 @@ function LiveKitVoiceContent({
   const [remoteAudioSubscribed, setRemoteAudioSubscribed] = useState(false);
   const [waitingTimeout, setWaitingTimeout] = useState(false);
   const [peerReconnecting, setPeerReconnecting] = useState(false);
-  const [hasConnectedMediaOnce, setHasConnectedMediaOnce] = useState(false);
   const [audioHealth, setAudioHealth] = useState<CallAudioHealthStats | null>(null);
 
   const connectTimestampRef = useRef<number>(Date.now());
   const micRecoveryInFlightRef = useRef<boolean>(false);
   const peerGraceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevSampleRef = useRef<CallAudioSampleSnapshot | null>(null);
+  const stallCountRef = useRef<number>(0);
 
   const isDemo = process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE === "true";
   const isCaller = currentUserId === call.callerId || (isDemo && currentUserId.includes("cust"));
@@ -228,7 +248,12 @@ function LiveKitVoiceContent({
   const isUserSpeaking = localParticipant ? localParticipant.isSpeaking : false;
 
   const micPublication = localParticipant?.getTrackPublication(Track.Source.Microphone);
-  const localMicPublished = Boolean(micPublication && micPublication.track);
+  const micMediaTrack = (micPublication?.track as any)?.mediaStreamTrack as MediaStreamTrack | undefined;
+  const localMicPublished = Boolean(
+    micPublication &&
+    micPublication.track &&
+    micMediaTrack?.readyState !== "ended"
+  );
 
   const roomConnected = connectionState === ConnectionState.Connected;
   const remoteParticipantPresent = remoteParticipants.length > 0;
@@ -242,10 +267,10 @@ function LiveKitVoiceContent({
 
   useEffect(() => {
     if (isAudioReady) {
-      setHasConnectedMediaOnce(true);
+      onLatchMediaConnectedAt();
       onResetRecoveryCount();
     }
-  }, [isAudioReady, onResetRecoveryCount]);
+  }, [isAudioReady, onLatchMediaConnectedAt, onResetRecoveryCount]);
 
   useEffect(() => {
     if (isAudioReady) {
@@ -259,14 +284,11 @@ function LiveKitVoiceContent({
   }, [isAudioReady, peerName, onEndCall]);
 
   useEffect(() => {
-    if (connectionState === ConnectionState.Connected) {
-      suppressMediaSession();
-    } else if (connectionState === ConnectionState.Disconnected) {
+    if (connectionState === ConnectionState.Connected || connectionState === ConnectionState.Disconnected) {
       suppressMediaSession();
     }
   }, [connectionState]);
 
-  // Track room events for remote audio subscription & graceful peer recovery
   useEffect(() => {
     if (!room) return;
     suppressMediaSession();
@@ -358,7 +380,6 @@ function LiveKitVoiceContent({
     };
   }, [room, onEndCall]);
 
-  // Initial join timeout only if peer NEVER joined
   const hadRemoteParticipantRef = useRef(false);
   useEffect(() => {
     if (remoteParticipants.length > 0) {
@@ -498,7 +519,7 @@ function LiveKitVoiceContent({
     }
   }, [connectionState, localParticipant, startAudio, userMutedRef]);
 
-  // Lightweight 3s two-way audio health & WebRTC stats monitor
+  // 3s two-way audio health & consecutive-sample stall monitor
   useEffect(() => {
     if (!roomConnected) return;
     let cancelled = false;
@@ -512,11 +533,28 @@ function LiveKitVoiceContent({
         canPlayAudio: canPlayAudio !== false,
         isUserMuted,
         isPeerReconnecting: peerReconnecting,
+        isRecoveringAudio: isRecoveringSession,
         micPermissionError,
+        prevSample: prevSampleRef.current,
+        consecutiveStallCount: stallCountRef.current,
       });
-      if (!cancelled) {
-        setAudioHealth(stats);
-      }
+      if (cancelled) return;
+
+      const prev = prevSampleRef.current;
+      const stalledNow = Boolean(
+        prev &&
+          stats.outboundAudioBytes === prev.outboundAudioBytes &&
+          stats.localTrackReadyState === "ended" &&
+          !isUserMuted
+      );
+      stallCountRef.current = stalledNow ? stallCountRef.current + 1 : 0;
+      prevSampleRef.current = {
+        outboundAudioBytes: stats.outboundAudioBytes,
+        inboundAudioBytes: stats.inboundAudioBytes,
+        outboundAudioPackets: stats.outboundAudioPackets,
+        inboundAudioPackets: stats.inboundAudioPackets,
+      };
+      setAudioHealth(stats);
     };
 
     void runCheck();
@@ -534,6 +572,7 @@ function LiveKitVoiceContent({
     canPlayAudio,
     isUserMuted,
     peerReconnecting,
+    isRecoveringSession,
     micPermissionError,
   ]);
 
@@ -541,19 +580,21 @@ function LiveKitVoiceContent({
     if (!localParticipant || micRecoveryInFlightRef.current) return;
     micRecoveryInFlightRef.current = true;
     setMicPermissionError(null);
-    userMutedRef.current = false;
-    onSetUserMuted(false);
+    // Respect intentional mute: only enable mic if user has not explicitly muted
     try {
-      await localParticipant.setMicrophoneEnabled(true);
+      if (!userMutedRef.current) {
+        await localParticipant.setMicrophoneEnabled(true);
+      }
     } catch (err: any) {
       setMicPermissionError(err?.message || "Microphone permission error.");
     } finally {
       micRecoveryInFlightRef.current = false;
     }
-  }, [localParticipant, userMutedRef, onSetUserMuted]);
+  }, [localParticipant, userMutedRef]);
 
   const handleToggleMute = useCallback(async () => {
-    if (!localParticipant) return;
+    if (!localParticipant || micRecoveryInFlightRef.current) return;
+    micRecoveryInFlightRef.current = true;
     const nextMuted = !userMutedRef.current;
     userMutedRef.current = nextMuted;
     onSetUserMuted(nextMuted);
@@ -561,10 +602,11 @@ function LiveKitVoiceContent({
       await localParticipant.setMicrophoneEnabled(!nextMuted);
     } catch (err) {
       console.warn("[LIVEKIT] Toggle mute error:", err);
+    } finally {
+      micRecoveryInFlightRef.current = false;
     }
   }, [localParticipant, userMutedRef, onSetUserMuted]);
 
-  // Apply persisted speaker/earpiece preference when room connects (native only)
   useEffect(() => {
     if (roomConnected && nativeCallBridge.isNative()) {
       nativeCallBridge.setSpeakerphone(isSpeakerOn).catch(() => {});
@@ -580,7 +622,6 @@ function LiveKitVoiceContent({
     }
   }, [isSpeakerOn, onSetSpeakerOn]);
 
-  // Status badge logic
   let statusBadgeText = audioHealth?.statusMessage || "Connecting audio...";
   let statusBadgeColor = "bg-amber-400 animate-ping";
 
@@ -597,6 +638,9 @@ function LiveKitVoiceContent({
     } else if (!remoteAudioSubscribed) {
       statusBadgeText = "Waiting for remote audio...";
       statusBadgeColor = "bg-amber-400 animate-pulse";
+    } else if (audioHealth?.phase === "media_failed") {
+      statusBadgeText = audioHealth.statusMessage;
+      statusBadgeColor = "bg-rose-500 animate-pulse";
     } else {
       statusBadgeText = isUserMuted ? "Connected (Muted)" : "Connected";
       statusBadgeColor = "bg-emerald-400 animate-pulse";
@@ -670,8 +714,8 @@ function LiveKitVoiceContent({
         </div>
 
         <div className="mt-4 mb-6 flex flex-col items-center gap-2">
-          {(isAudioReady || hasConnectedMediaOnce) && (
-            <CallTimer />
+          {mediaConnectedAtMs !== null && (
+            <CallTimer startTime={mediaConnectedAtMs} />
           )}
           {isAudioReady ? (
             <>
@@ -718,6 +762,17 @@ function LiveKitVoiceContent({
           </div>
         )}
 
+        {audioHealth?.phase === "media_failed" && !micPermissionError && (
+          <div className="mb-4">
+            <button
+              onClick={onRetryAudio}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs cursor-pointer shadow"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Retry Audio
+            </button>
+          </div>
+        )}
+
         <CallControls
           isMuted={isMutedDisplay}
           onToggleMute={handleToggleMute}
@@ -744,21 +799,56 @@ export default function LiveKitVoiceCall({
   const [isRecoveringSession, setIsRecoveringSession] = useState<boolean>(false);
   const [isUserMuted, setIsUserMuted] = useState<boolean>(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState<boolean>(false);
+  const [mediaConnectedAtMs, setMediaConnectedAtMs] = useState<number | null>(null);
+  const [ownedByAnotherTab, setOwnedByAnotherTab] = useState<boolean>(false);
 
   const intentionalDisconnectRef = useRef<boolean>(false);
   const userMutedRef = useRef<boolean>(false);
   const disconnectRecoveryAttemptsRef = useRef<number>(0);
+  const mediaConnectedAtRef = useRef<number | null>(null);
 
   // Reset per-call state only when call.id changes
   useEffect(() => {
     intentionalDisconnectRef.current = false;
     disconnectRecoveryAttemptsRef.current = 0;
     userMutedRef.current = false;
+    mediaConnectedAtRef.current = null;
     setIsUserMuted(false);
     setIsSpeakerOn(false);
     setConnectError(null);
     setIsRecoveringSession(false);
+    setMediaConnectedAtMs(null);
+    setOwnedByAnotherTab(false);
   }, [call.id]);
+
+  // Multi-tab media ownership lock
+  useEffect(() => {
+    if (prewarmOnly || !call.id || !currentUserId) return;
+
+    const acquired = tryAcquireCallMediaOwnership(call.id, currentUserId);
+    if (!acquired && isCallMediaOwnedByAnotherTab(call.id, currentUserId)) {
+      setOwnedByAnotherTab(true);
+      return;
+    }
+    setOwnedByAnotherTab(false);
+
+    const heartbeat = setInterval(() => {
+      const stillOwner = renewCallMediaOwnership(call.id, currentUserId);
+      if (!stillOwner) {
+        setOwnedByAnotherTab(true);
+      }
+    }, 3000);
+
+    const unsubscribe = subscribeToCallMediaOwnership(call.id, currentUserId, () => {
+      setOwnedByAnotherTab(true);
+    });
+
+    return () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      releaseCallMediaOwnership(call.id, currentUserId);
+    };
+  }, [call.id, currentUserId, prewarmOnly]);
 
   useEffect(() => {
     if (!prewarmOnly) {
@@ -770,12 +860,27 @@ export default function LiveKitVoiceCall({
     };
   }, [prewarmOnly]);
 
+  const handleLatchMediaConnectedAt = useCallback(() => {
+    if (mediaConnectedAtRef.current === null) {
+      const ts = Date.now();
+      mediaConnectedAtRef.current = ts;
+      setMediaConnectedAtMs(ts);
+    }
+  }, []);
+
   const handleResetRecoveryCount = useCallback(() => {
     disconnectRecoveryAttemptsRef.current = 0;
     setIsRecoveringSession(false);
   }, []);
 
-  const handleRoomDisconnected = useCallback(async () => {
+  const handleSwitchCallHere = useCallback(() => {
+    forceTakeOverCallMediaOwnership(call.id, currentUserId);
+    setOwnedByAnotherTab(false);
+    setConnectError(null);
+    setMediaRetryGeneration((prev) => prev + 1);
+  }, [call.id, currentUserId]);
+
+  const handleRoomDisconnected = useCallback(async (reason?: DisconnectReason) => {
     suppressMediaSession();
     if (intentionalDisconnectRef.current) {
       callAudioManager.playCallEndedSound();
@@ -783,11 +888,18 @@ export default function LiveKitVoiceCall({
       return;
     }
 
+    if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+      console.warn("[LIVEKIT_OWNERSHIP] Disconnected due to duplicate identity on another tab/device.");
+      setOwnedByAnotherTab(true);
+      setIsRecoveringSession(false);
+      return;
+    }
+
     if (disconnectRecoveryAttemptsRef.current < MAX_ROOM_RECOVERY_ATTEMPTS) {
       disconnectRecoveryAttemptsRef.current += 1;
       setIsRecoveringSession(true);
       console.warn(
-        `[LIVEKIT_RECOVERY] Unexpected room disconnect; attempting recovery ${disconnectRecoveryAttemptsRef.current}/${MAX_ROOM_RECOVERY_ATTEMPTS}`
+        `[LIVEKIT_RECOVERY] Unexpected room disconnect (reason=${reason ?? "unknown"}); attempting recovery ${disconnectRecoveryAttemptsRef.current}/${MAX_ROOM_RECOVERY_ATTEMPTS}`
       );
       if (onRequestFreshToken) {
         await onRequestFreshToken().catch(() => null);
@@ -806,11 +918,13 @@ export default function LiveKitVoiceCall({
 
   const handleUserHangup = useCallback(() => {
     intentionalDisconnectRef.current = true;
+    releaseCallMediaOwnership(call.id, currentUserId);
     suppressMediaSession();
     onEndCall();
-  }, [onEndCall]);
+  }, [call.id, currentUserId, onEndCall]);
 
   const handleRetryAudio = useCallback(async () => {
+    // Preserve intentional mute state (userMutedRef.current) across Retry Audio
     setConnectError(null);
     disconnectRecoveryAttemptsRef.current = 0;
     setIsRecoveringSession(true);
@@ -819,6 +933,36 @@ export default function LiveKitVoiceCall({
     }
     setMediaRetryGeneration((prev) => prev + 1);
   }, [onRequestFreshToken]);
+
+  if (ownedByAnotherTab && !prewarmOnly) {
+    return (
+      <div className="fixed inset-0 z-[999999] bg-slate-950/85 backdrop-blur-xl flex items-center justify-center p-4">
+        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl text-white text-center shadow-xl max-w-md space-y-4">
+          <div className="w-12 h-12 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mx-auto">
+            <ArrowRightLeft className="w-6 h-6" />
+          </div>
+          <h4 className="text-base font-bold text-white">Call Active in Another Tab or Device</h4>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Your voice call is currently active in another tab or device. You can switch audio to this tab or end the call.
+          </p>
+          <div className="flex justify-center gap-3">
+            <button
+              onClick={handleSwitchCallHere}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow cursor-pointer"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" /> Switch Call Here
+            </button>
+            <button
+              onClick={handleUserHangup}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl shadow cursor-pointer"
+            >
+              <PhoneOff className="w-3.5 h-3.5" /> End Call
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!livekit || !livekit.roomName || !livekit.serverUrl || !livekit.participantToken) {
     return (
@@ -873,9 +1017,9 @@ export default function LiveKitVoiceCall({
       connect={true}
       audio={!prewarmOnly && !isUserMuted}
       video={false}
-      onDisconnected={() => {
+      onDisconnected={(reason) => {
         if (prewarmOnly) return;
-        void handleRoomDisconnected();
+        void handleRoomDisconnected(reason);
       }}
       onError={(err) => {
         const msg = err?.message || "";
@@ -903,6 +1047,9 @@ export default function LiveKitVoiceCall({
           onSetSpeakerOn={setIsSpeakerOn}
           isRecoveringSession={isRecoveringSession}
           onResetRecoveryCount={handleResetRecoveryCount}
+          mediaConnectedAtMs={mediaConnectedAtMs}
+          onLatchMediaConnectedAt={handleLatchMediaConnectedAt}
+          onRetryAudio={() => void handleRetryAudio()}
         />
       )}
     </LiveKitRoom>

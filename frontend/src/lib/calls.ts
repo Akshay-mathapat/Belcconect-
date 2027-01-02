@@ -1,4 +1,5 @@
 import { query } from "@/lib/db";
+import { isLiveKitRoomEmpty } from "@/lib/livekitToken";
 
 export type CallStatus =
   | "INITIATED"
@@ -212,7 +213,24 @@ export async function getActiveCallForUser(userId: string): Promise<CallRecord |
   );
 
   if (res.rows.length === 0) return null;
-  return getCallById(res.rows[0].id);
+  const call = await getCallById(res.rows[0].id);
+  if (!call) return null;
+
+  // Stale-call reconciliation: if ACCEPTED/CONNECTED for >90s, verify LiveKit room actually has participants
+  if (call.status === "ACCEPTED" || call.status === "CONNECTED") {
+    const anchorIso = call.answeredAt || call.createdAt;
+    const ageMs = anchorIso ? Date.now() - new Date(anchorIso).getTime() : 0;
+    if (ageMs > 90_000) {
+      const empty = await isLiveKitRoomEmpty(call.id).catch(() => null);
+      if (empty === true) {
+        console.warn(`[CALL_RECONCILE] Closing abandoned call ${call.id} (ageMs=${ageMs}, LiveKit room empty).`);
+        await updateCallStatus(call.id, "ENDED", { endReason: "connection_failed" }).catch(() => null);
+        return null;
+      }
+    }
+  }
+
+  return call;
 }
 
 export async function getRecentTerminalCallForUser(userId: string, secondsAgo = 20): Promise<CallRecord | null> {

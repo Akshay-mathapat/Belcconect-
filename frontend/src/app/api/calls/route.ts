@@ -329,7 +329,7 @@ export async function POST(request: Request) {
     }).catch((err: any) => console.error("[Call API] Call Push dispatch error:", err));
     console.log(`[CALL_TRACE] callId=${ringingCallRecord.id} stage=fcm_sent targetUserId=${receiverId}`);
 
-    const callerLiveKit = await generateLiveKitToken(bookingId, actualCallerId).catch((err) => {
+    const callerLiveKit = await generateLiveKitToken(ringingCallRecord.id, actualCallerId).catch((err) => {
       console.error("[Call API] LiveKit token generation error:", err);
       return null;
     });

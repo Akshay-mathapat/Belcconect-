@@ -141,16 +141,6 @@ public class BelConnectCallService extends Service {
             if (am == null) return false;
             am.setMode(AudioManager.MODE_IN_COMMUNICATION);
 
-            if (!enabled) {
-                try {
-                    int currentVol = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
-                    int maxVol = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
-                    if (maxVol > 0 && currentVol <= 1) {
-                        am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, Math.max(1, (int) Math.round(maxVol * 0.7)), 0);
-                    }
-                } catch (Exception ignored) {}
-            }
-
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 AudioDeviceInfo preferred = null;
                 AudioDeviceInfo fallbackEarpiece = null;
@@ -216,6 +206,10 @@ public class BelConnectCallService extends Service {
                         .setAcceptsDelayedFocusGain(true)
                         .setOnAudioFocusChangeListener(focusChange -> {
                             Log.i(TAG, "[CALL_TRACE] BelConnectCallService audio focus changed: " + focusChange);
+                            if (focusChange == AudioManager.AUDIOFOCUS_GAIN && audioManager != null) {
+                                audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                                setSpeakerEnabled(BelConnectCallService.this, currentSpeakerEnabled);
+                            }
                         })
                         .build();
                     audioManager.requestAudioFocus(audioFocusRequest);

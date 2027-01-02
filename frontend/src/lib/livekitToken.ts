@@ -86,3 +86,30 @@ export async function deleteLiveKitRoom(callId: string): Promise<void> {
     // Room may already be closed or never created; ignore cleanup errors.
   }
 }
+
+/**
+ * Checks LiveKit room participant count for stale-call reconciliation.
+ * Returns true ONLY if LiveKit affirmatively confirms 0 participants or room not found;
+ * returns null if LiveKit is unconfigured or unreachable so healthy calls are never killed.
+ */
+export async function isLiveKitRoomEmpty(callId: string, timeoutMs = 1500): Promise<boolean | null> {
+  if (!callId) return null;
+  try {
+    const { apiKey, apiSecret, serverUrl } = getLiveKitConfig();
+    const httpUrl = serverUrl.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
+    const client = new RoomServiceClient(httpUrl, apiKey, apiSecret);
+    const roomName = generateLiveKitRoomName(callId);
+    const participants = await Promise.race([
+      client.listParticipants(roomName),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("LiveKit listParticipants timeout")), timeoutMs))
+    ]);
+    return Array.isArray(participants) ? participants.length === 0 : null;
+  } catch (err: any) {
+    const msg = String(err?.message || "").toLowerCase();
+    const status = err?.status || err?.code;
+    if (status === 404 || msg.includes("not found") || msg.includes("does not exist")) {
+      return true;
+    }
+    return null;
+  }
+}

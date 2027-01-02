@@ -273,52 +273,107 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     showCallEndedNotice(message);
   }, [clearOutgoingTimeout, clearIncomingTimeout, showCallEndedNotice]);
 
-  // ─── LiveKit token fetch (Recovery & manual retry) ──────────────────────────
+  const inFlightTokenPromisesRef = useRef<Map<string, Promise<LiveKitCredentials | null>>>(new Map());
+
+  // ─── LiveKit token fetch (Recovery & manual retry with timeout, backoff & dedup) ───
   const fetchMyLiveKitToken = useCallback(async (callId: string, forceRefresh = false): Promise<LiveKitCredentials | null> => {
     const uid = currentUserIdRef.current;
     if (!uid || !callId) return null;
     const currentCreds = livekitCredentialsRef.current;
-    if (!forceRefresh && currentCreds && currentCreds.roomName && fetchingTokenForRef.current === callId) {
+    const expectedRoom = `cityconnect-call-${callId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+
+    if (!forceRefresh && currentCreds && currentCreds.roomName === expectedRoom && currentCreds.participantToken) {
       return currentCreds;
     }
-    fetchingTokenForRef.current = callId;
 
-    try {
-      const r = await authFetch("/api/livekit/token", {
-        method: "POST",
-        headers: getHeaders(),
-        body: JSON.stringify({ callId })
-      });
-      const d = await r.json().catch(() => ({}));
-      if (r.ok && d.participantToken && d.serverUrl && d.roomName) {
-        if (d.identity && d.identity !== uid) {
-          console.error("[LIVEKIT_SECURITY] Rejected mismatched LiveKit identity from token endpoint.");
-          fetchingTokenForRef.current = null;
+    const existingPromise = inFlightTokenPromisesRef.current.get(callId);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const requestPromise = (async (): Promise<LiveKitCredentials | null> => {
+      fetchingTokenForRef.current = callId;
+      const maxAttempts = 3;
+      const retryDelaysMs = [0, 600, 1200];
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (attempt > 0) {
+          await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+        }
+
+        // Abort if user logged out or switched to a different call
+        const activeId = activeCallRef.current?.id;
+        if (!currentUserIdRef.current || (activeId && !activeId.startsWith("temp-") && activeId !== callId)) {
           return null;
         }
-        const nextCreds: LiveKitCredentials = {
-          serverUrl: d.serverUrl,
-          participantToken: d.participantToken,
-          roomName: d.roomName,
-          identity: d.identity
-        };
-        if (
-          forceRefresh ||
-          !livekitCredentialsRef.current ||
-          livekitCredentialsRef.current.roomName !== d.roomName ||
-          livekitCredentialsRef.current.participantToken !== d.participantToken
-        ) {
-          setLivekitCredentials(nextCreds);
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        try {
+          const r = await authFetch("/api/livekit/token", {
+            method: "POST",
+            headers: getHeaders(),
+            body: JSON.stringify({ callId }),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
+
+          if (r.status === 401 || r.status === 403 || r.status === 404 || r.status === 409) {
+            return null;
+          }
+
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.participantToken && d.serverUrl && d.roomName) {
+            if (d.identity && d.identity !== uid) {
+              console.error("[LIVEKIT_SECURITY] Rejected mismatched LiveKit identity from token endpoint.");
+              return null;
+            }
+            if (d.callId && d.callId !== callId) {
+              console.warn("[LIVEKIT_SECURITY] Rejected mismatched callId from token endpoint.");
+              return null;
+            }
+            if (d.roomName !== expectedRoom) {
+              console.warn("[LIVEKIT_SECURITY] Rejected unexpected roomName from token endpoint.");
+              return null;
+            }
+            // Reject stale async response if active call changed while request was in flight
+            const latestActiveId = activeCallRef.current?.id;
+            if (latestActiveId && !latestActiveId.startsWith("temp-") && latestActiveId !== callId) {
+              return null;
+            }
+
+            const nextCreds: LiveKitCredentials = {
+              serverUrl: d.serverUrl,
+              participantToken: d.participantToken,
+              roomName: d.roomName,
+              identity: d.identity
+            };
+            if (
+              forceRefresh ||
+              !livekitCredentialsRef.current ||
+              livekitCredentialsRef.current.roomName !== d.roomName ||
+              livekitCredentialsRef.current.participantToken !== d.participantToken
+            ) {
+              setLivekitCredentials(nextCreds);
+            }
+            return nextCreds;
+          }
+        } catch (err) {
+          clearTimeout(timeoutId);
+          console.warn(`[LIVEKIT_WARN] Token fetch attempt ${attempt + 1}/${maxAttempts} failed:`, err);
         }
-        return nextCreds;
       }
-      fetchingTokenForRef.current = null;
+
       return null;
-    } catch (err) {
-      console.error("[LIVEKIT_ERROR] Failed to fetch token:", err);
-      fetchingTokenForRef.current = null;
-      return null;
-    }
+    })().finally(() => {
+      inFlightTokenPromisesRef.current.delete(callId);
+      if (fetchingTokenForRef.current === callId) {
+        fetchingTokenForRef.current = null;
+      }
+    });
+
+    inFlightTokenPromisesRef.current.set(callId, requestPromise);
+    return requestPromise;
   }, [getHeaders]);
 
   // ─── Signal payload handler ───────────────────────────────────────────────
@@ -421,33 +476,48 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } else if (type === "call:accept") {
-        if (call?.id) nativeCallBridge.dismissNativeCall(call.id);
+        if (!call?.id) return;
+        if (processedTerminalCallIdsRef.current.has(call.id)) {
+          console.log(`[CALL_ACCEPT] Ignoring stale call:accept for already-terminal callId=${call.id}`);
+          return;
+        }
+        const currentActiveId = activeCallRef.current?.id;
+        if (currentActiveId && !currentActiveId.startsWith("temp-") && currentActiveId !== call.id) {
+          console.log(`[CALL_ACCEPT] Ignoring call:accept for unrelated callId=${call.id} (active=${currentActiveId})`);
+          return;
+        }
+
+        const isParticipant = matchesMe(call.callerId) || matchesMe(call.receiverId);
+        if (!isParticipant && callStateRef.current !== "OUTGOING" && callStateRef.current !== "INCOMING" && callStateRef.current !== "ACCEPTING") {
+          return;
+        }
+
+        nativeCallBridge.dismissNativeCall(call.id);
         clearOutgoingTimeout();
         clearIncomingTimeout();
         callAudioManager.stopAll();
 
-        // Idempotency check: if already active for same call, don't restart media session
-        if (activeCallRef.current && activeCallRef.current.id === call.id && callStateRef.current === "ACTIVE" && livekitCredentialsRef.current) {
+        // Idempotency check: if already active for same call with credentials, don't restart media session
+        if (currentActiveId === call.id && callStateRef.current === "ACTIVE" && livekitCredentialsRef.current) {
           return;
         }
-        const isParticipant = matchesMe(call.callerId) || matchesMe(call.receiverId);
-        if (isParticipant || callStateRef.current === "OUTGOING" || callStateRef.current === "INCOMING" || callStateRef.current === "ACCEPTING") {
-          setActiveCall(call);
-          setCallState("ACTIVE");
 
-          const tokenMatchesMe = Boolean(
-            livekit &&
-            livekit.participantToken &&
-            livekit.roomName &&
-            (!livekit.identity || livekit.identity === currentUserIdRef.current)
-          );
-          if (tokenMatchesMe) {
-            if (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== livekit.roomName) {
-              setLivekitCredentials(livekit);
-            }
-          } else if (call.id) {
-            void fetchMyLiveKitToken(call.id, Boolean(livekit?.identity && livekit.identity !== currentUserIdRef.current));
+        setActiveCall(call);
+        setCallState("ACTIVE");
+
+        const expectedRoom = `cityconnect-call-${String(call.id).replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+        const tokenMatchesMe = Boolean(
+          livekit &&
+          livekit.participantToken &&
+          livekit.roomName === expectedRoom &&
+          (!livekit.identity || livekit.identity === currentUserIdRef.current)
+        );
+        if (tokenMatchesMe) {
+          if (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== livekit.roomName) {
+            setLivekitCredentials(livekit);
           }
+        } else if (call.id) {
+          void fetchMyLiveKitToken(call.id, Boolean(livekit?.identity && livekit.identity !== currentUserIdRef.current));
         }
       } else if (
         type === "call:ended" ||
@@ -458,22 +528,29 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         type === "call:busy" ||
         type === "call:timeout"
       ) {
-        if (call?.id) nativeCallBridge.dismissNativeCall(call.id);
-        nativeCallBridge.stopActiveCallService().catch(() => {});
-        clearOutgoingTimeout();
-        clearIncomingTimeout();
         const targetCallId = call?.id || activeCallRef.current?.id;
-        if (targetCallId) {
-          handleRemoteCallEnded({
-            callId: targetCallId,
-            call,
-            reason: data.reason || (type === "call:reject" ? "declined" : (type === "call:cancel" ? "cancelled" : (type === "call:timeout" || type === "call:missed" ? "timeout" : "ended"))),
-            endedByUserId: data.endedByUserId,
-            endedByRole: data.endedByRole,
-            endedByName: data.endedByName,
-            endedAt: data.endedAt
-          });
+        if (!targetCallId) return;
+
+        const currentActiveId = activeCallRef.current?.id ? String(activeCallRef.current.id).trim() : null;
+        if (
+          currentActiveId &&
+          !currentActiveId.startsWith("temp-") &&
+          !String(targetCallId).startsWith("temp-") &&
+          String(targetCallId).trim() !== currentActiveId
+        ) {
+          console.log(`[CALL-END] Ignoring unrelated terminal event callId=${targetCallId} (active=${currentActiveId})`);
+          return;
         }
+
+        handleRemoteCallEnded({
+          callId: targetCallId,
+          call,
+          reason: data.reason || (type === "call:reject" ? "declined" : (type === "call:cancel" ? "cancelled" : (type === "call:timeout" || type === "call:missed" ? "timeout" : "ended"))),
+          endedByUserId: data.endedByUserId,
+          endedByRole: data.endedByRole,
+          endedByName: data.endedByName,
+          endedAt: data.endedAt
+        });
       }
     };
   }, [clearOutgoingTimeout, fetchMyLiveKitToken, handleRemoteCallEnded]);
@@ -1177,15 +1254,25 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           } else if (call.status === "ACCEPTED" || call.status === "CONNECTED") {
             clearOutgoingTimeout();
             callAudioManager.stopAll();
-            if ((isCaller || isReceiver) && callStateRef.current !== "ACTIVE") {
-              setActiveCall(call); setCallState("ACTIVE");
-              
-              // CRITICAL BUG FIX 23: Ignore token replacement if room is already active
-              if (data.livekit && (!data.livekit.identity || data.livekit.identity === currentUserIdRef.current)) {
+            if (isCaller || isReceiver) {
+              if (callStateRef.current !== "ACTIVE") {
+                setActiveCall(call);
+                setCallState("ACTIVE");
+              }
+
+              const expectedRoom = `cityconnect-call-${String(call.id).replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+              if (
+                data.livekit &&
+                data.livekit.roomName === expectedRoom &&
+                (!data.livekit.identity || data.livekit.identity === currentUserIdRef.current)
+              ) {
                 if (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== data.livekit.roomName) {
                   setLivekitCredentials(data.livekit);
                 }
-              } else if (!livekitCredentialsRef.current && call.id) {
+              } else if (
+                (!livekitCredentialsRef.current || livekitCredentialsRef.current.roomName !== expectedRoom) &&
+                call.id
+              ) {
                 void fetchMyLiveKitToken(call.id);
               }
             }

@@ -1,24 +1,15 @@
 # BelConnect — Calling Production Readiness Report
 
-## 1. Summary
-The critical root causes of one-way audio, `DUPLICATE_IDENTITY` disconnects, broken enquiry-call token recovery, premature hang-ups on network switches, unintended unmuting, and Android speaker-state resets have been resolved and verified by automated unit tests, TypeScript, ESLint, and syntax checks.
+## 1. Readiness Status
+- **Code, Automated Unit Tests & Builds**: **Verified Passing** (34/34 frontend unit tests, `tsc --noEmit`, targeted ESLint, `node -c backend/src/server.js`, `npm run build`, and `.\gradlew.bat assembleDebug`).
+- **Physical-Device Verification**: **Pending** — per acceptance criteria, BelConnect calling must **not** be declared fully production-ready until two-way clarity and connectivity are verified on physical devices ([CALLING_DEVICE_TEST_CHECKLIST.md](file:///C:/BELCONNECT/belconnectt/CALLING_DEVICE_TEST_CHECKLIST.md)).
 
-## 2. Environment Variables Required (Existing)
-No new paid services or extra env vars were added:
-- `LIVEKIT_URL`
-- `LIVEKIT_API_KEY`
-- `LIVEKIT_API_SECRET`
-- `INTERNAL_API_SECRET` / `SIGNALING_INTERNAL_SECRET`
+## 2. Environment Variables & Migrations
+- **Required Env Vars** (existing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `INTERNAL_API_SECRET` / `SIGNALING_INTERNAL_SECRET`.
+- **Database Migrations**: **None required** for this calling update (stale-call reconciliation uses LiveKit `RoomServiceClient.listParticipants()`).
+- **Android APK Rebuild**: **Required** (completed locally at `android/app/build/outputs/apk/debug/app-debug.apk`).
 
-## 3. Android APK Rebuild
-**Required**: Yes (`BelConnectCallService.java` and `BelConnectCallPlugin.java` changed).
-
-## 4. Safe Deployment & Rollback Plan
-1. **Local verification before push**:
-   - Run `cd C:\BELCONNECT\belconnectt\frontend && npm run build`.
-   - Rebuild the Android APK (`cd C:\BELCONNECT\belconnectt\android && .\gradlew assembleDebug` or release build).
-2. **Deploy order**:
-   - Deploy `backend/src/server.js` (Render) first (backward-compatible; strips `livekit` from client `call:accept` relays).
-   - Deploy `frontend/` (Vercel) second.
-3. **Rollback**:
-   - Revert to previous Git commit (`git revert <checkpoint_sha>`) and redeploy Render + Vercel; no database schema migrations were added for this calling fix.
+## 3. Safe Deployment & Rollback Plan (After Physical-Device Sign-off)
+1. Deploy `backend/src/server.js` to Render first.
+2. Deploy `frontend/` to Vercel second and distribute the rebuilt Android APK.
+3. Rollback: `git revert <checkpoint_sha>` and redeploy Render + Vercel.

@@ -1,15 +1,10 @@
 # BelConnect — Android & iOS PWA Calling Report
 
 ## 1. Android (Capacitor)
-- **Audio Routing**: `BelConnectCallService` uses `MODE_IN_COMMUNICATION`, `USAGE_VOICE_COMMUNICATION` audio focus, and Android 12+ `setCommunicationDevice()` (defaulting to earpiece or connected wired/Bluetooth headset, with speaker toggle).
-- **Fixed Bugs**:
-  - `BelConnectCallService.start()` is now idempotent for the active `callId` so repeated starts no longer reset `currentSpeakerEnabled` back to earpiece.
-  - `BelConnectCallPlugin.setSpeakerphone` returns `{ success, enabled }` reflecting actual OS routing status.
-- **APK Rebuild Required**: **Yes** — native Java files (`BelConnectCallService.java`, `BelConnectCallPlugin.java`) were modified, so a new Android APK build is required before physical-device testing.
+- **Audio Routing & Focus**: [BelConnectCallService.java](file:///C:/BELCONNECT/belconnectt/android/app/src/main/java/com/cityconnect/app/BelConnectCallService.java) uses `MODE_IN_COMMUNICATION`, `USAGE_VOICE_COMMUNICATION`, Android 12+ `setCommunicationDevice()`, idempotent `start()` per `callId`, `AUDIOFOCUS_GAIN` route restoration, and no forced `setStreamVolume`.
+- **Gradle Debug Build**: **Passed** (`BUILD SUCCESSFUL in 48s`) -> [app-debug.apk](file:///C:/BELCONNECT/belconnectt/android/app/build/outputs/apk/debug/app-debug.apk).
+- **APK Rebuild Required**: **Yes** — native Java changes require distributing the newly built APK before physical-device testing.
 
 ## 2. iPhone PWA (Safari / Home Screen Web App)
-- **Platform Reality**: iOS Safari/PWA requires a user gesture to unlock WebRTC audio playback (`RoomAudioRenderer` + `canPlayAudio` banner `"Tap to enable call audio"`), and iOS does not allow web apps to keep background VoIP sockets alive indefinitely when suspended.
-- **Supported Improvements**:
-  - Honest UI: Web/PWA no longer displays a fake speaker/earpiece toggle button.
-  - Fresh `callId`-scoped LiveKit token recovery (`POST /api/livekit/token`) when returning to the PWA from a push notification or lock screen.
-- **Physical Device Verification**: Pending manual testing on physical Android and iOS devices.
+- **Platform Capabilities & Limits**: Uses Web Push notifications and Safari WebRTC audio with explicit user-gesture playback unlock (`RoomAudioRenderer` + `"Tap to enable call audio"` banner). Does **not** claim native CallKit or unrestricted background microphone keep-alive.
+- **Physical Device Verification**: **Pending** manual execution on physical Android and iOS devices.

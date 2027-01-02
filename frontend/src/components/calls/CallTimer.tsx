@@ -6,22 +6,41 @@ interface CallTimerProps {
   startTime?: number | string | Date;
 }
 
+function resolveStartMs(startTime?: number | string | Date): number {
+  if (typeof startTime === "number" && Number.isFinite(startTime) && startTime > 0) {
+    return startTime;
+  }
+  if (startTime instanceof Date && Number.isFinite(startTime.getTime())) {
+    return startTime.getTime();
+  }
+  if (typeof startTime === "string" && startTime.trim()) {
+    const parsed = new Date(startTime).getTime();
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return Date.now();
+}
+
 export default function CallTimer({ startTime }: CallTimerProps) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const connectTimeRef = useRef<number>(Date.now());
+  const initialStart = resolveStartMs(startTime);
+  const connectTimeRef = useRef<number>(initialStart);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    Math.max(0, Math.floor((Date.now() - initialStart) / 1000))
+  );
 
   useEffect(() => {
-    // Reset timer to start strictly from 00:00 on call connection mount
-    connectTimeRef.current = Date.now();
-    setElapsedSeconds(0);
+    if (startTime !== undefined) {
+      connectTimeRef.current = resolveStartMs(startTime);
+    }
+    const update = () => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - connectTimeRef.current) / 1000)));
+    };
+    update();
 
-    const interval = setInterval(() => {
-      const seconds = Math.max(0, Math.floor((Date.now() - connectTimeRef.current) / 1000));
-      setElapsedSeconds(seconds);
-    }, 1000);
-
+    const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [startTime]);
 
   const mins = Math.floor(elapsedSeconds / 60);
   const secs = elapsedSeconds % 60;
